@@ -26,14 +26,15 @@
     <section id="signed-out">
       <p>Sign in as the patient. This app builds an International Patient Summary from your sandbox record, then a SMART Health Link you can scan.</p>
       <ul>
-        <li><a href="./launch.html">Sign in</a></li>
+        <li><a href="./launch.html">Connect SMART Health IT sandbox</a></li>
+        <li><a href="./launch.html?source=epic">Connect Epic MyChart sandbox</a></li>
         <li><a href="./health.html">Health check</a></li>
       </ul>
     </section>
 
     <section id="record" hidden>
       <h2>Patient</h2>
-      <p id="identity"></p>
+      <p id="identity"></p><p id="source" class="muted"></p>
 
       <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><div id="manager"></div></section><details><summary>Original clinical summary</summary><h2>Problems</h2>
       <ul id="problems"></ul>
@@ -79,7 +80,7 @@
     });
 
     document.getElementById("share").addEventListener("click", function () {
-      if (!summary || !confirm("Share the original synthetic sandbox summary using the public demo service? Do not share real patient data.")) return;
+      if (!summary || summary.epic || !confirm("Share the original synthetic sandbox summary using the public demo service? Do not share real patient data.")) return;
       createHealthLink(summary).catch(function (error) {
         document.getElementById("share-status").textContent = error.message || String(error);
       });
@@ -89,6 +90,12 @@
     // sections of an International Patient Summary, scoped to the signed-in patient.
     function loadSummary(client) {
       var id = client.patient.id;
+      if (!id) throw new Error("No authorized patient context was returned.");
+      var epic = client.state.serverUrl.startsWith("https://fhir.epic.com/interconnect-fhir-oauth/");
+      if (epic) return Promise.all([client.patient.read(), search(client,"MedicationRequest",id)]).then(function(rows){
+        summary={patient:rows[0],medications:rows[1],problems:[],allergies:[],immunizations:[],results:[],epic:true};
+        return summary;
+      });
       return Promise.all([
         client.patient.read(),
         search(client, "Condition", id),
@@ -110,7 +117,7 @@
     }
 
     function search(client, type, patientId) {
-      return client.request(type + "?patient=" + encodeURIComponent(patientId) + "&_count=100", {pageLimit:0, flat:true})
+      return client.request(type + "?patient=" + encodeURIComponent(patientId), {pageLimit:0, flat:true})
         .then(function (bundle) {
           return Array.isArray(bundle) ? bundle : ((bundle && bundle.entry) || []).map(function (entry) { return entry.resource; }).filter(Boolean);
         })
@@ -121,6 +128,8 @@
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
       var patient = data.patient;
+      document.getElementById("source").textContent = data.epic ? "Source: Epic sandbox — medication records only; other clinical sections not requested." : "Source: SMART Health IT sandbox";
+      if(data.epic){ document.querySelector("#record details").hidden=true; document.getElementById("share").disabled=true; document.getElementById("share-status").textContent="QR sharing is temporarily disabled for Epic records until the medication-only summary is validated."; }
       document.getElementById("identity").textContent = [
         formatName(patient),
         patient.gender || "gender not recorded",
@@ -147,6 +156,8 @@
         node("h3",medicationName(m));
         node("p","Record status: "+(m.status||"unknown")+" · Source: FHIR MedicationRequest");
         const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
+        if(!ds.length) node("p","No dosageInstruction returned by this server.");
+        const raw=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
         ds.forEach(function(d){
           const q=(d.doseAndRate||[])[0]?.doseQuantity;
           const t=d.timing?.repeat;

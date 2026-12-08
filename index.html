@@ -17,6 +17,7 @@
     .muted { color: #444; }
     #qr { display: none; margin-top: 0.75rem; }
   body{background:#f3f7fa;color:#183247;max-width:54rem}main{background:white;padding:clamp(16px,4vw,32px);border-radius:16px}button{background:#155b76;color:white;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2878a0;outline-offset:3px}.med-card{border:1px solid #cbdbe4;border-radius:12px;padding:16px;margin:12px 0}.med-card h3{margin:0 0 8px;font-size:1.1rem}.med-card label{display:block;margin:10px 0}.med-card input,.med-card select{font:inherit;max-width:100%}.med-card p{overflow-wrap:anywhere}.med-card button{margin:4px 6px 4px 0}.med-card .history{font-size:.9rem}summary{cursor:pointer;font-weight:600}textarea{box-sizing:border-box}
+.issue-warning{color:#a51d25;font-weight:700}.duplicate-group{border:2px solid #a51d25;border-radius:12px;padding:12px;margin:12px 0}.duplicate-group .med-card{margin:8px 0}.med-card input{display:block;margin:4px 0}
 </style>
 </head>
 <body>
@@ -187,7 +188,7 @@
         const group=document.createElement("section");
         const heading=document.createElement("h3");heading.textContent=title+" ("+count+")";group.append(heading);root.append(group);return group;
       }
-      const actionRoot=visibleGroup("Action required",meds.filter(needsAction).length);
+      const actionRoot=visibleGroup("Action required",new Set(meds.filter(needsAction).map(m=>duplicateOrder(m)?"duplicate:"+keyFor(m):m)).size);
       actionRoot.hidden=!meds.some(needsAction);
       const guidance=document.createElement("p");guidance.textContent="Clarify these records with your physician or pharmacist. Automatic reminders are paused; this does not mean you should stop or change prescribed treatment.";actionRoot.append(guidance);
       const current=m=>m.status==="active"&&!needsAction(m);
@@ -195,19 +196,27 @@
       if(!meds.some(current)){const p=document.createElement("p");p.textContent="No current prescriptions without flagged issues returned.";activeRoot.append(p);}
       const historyRoot=document.createElement("details");
       const historyHeading=document.createElement("summary");historyHeading.textContent="Medication history ("+meds.filter(historical).length+")";historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.style.marginTop="1rem";historyRoot.hidden=!meds.some(historical);
+      // Display one warning per matching group while preserving both source prescriptions.
+      const duplicatePanels=new Map();
       meds.forEach(function(m){
         const card=document.createElement("article");card.className="med-card";
-        (historical(m)?historyRoot:needsAction(m)?actionRoot:activeRoot).append(card);
+        if(duplicateOrder(m)){
+          const k=keyFor(m);
+          if(!duplicatePanels.has(k)){
+            const panel=document.createElement("section");panel.className="duplicate-group";
+            const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=medicationName(m)+" — Potential duplicate ("+groups.get(k).length+" matching prescriptions). Verify with your physician or pharmacist before enabling reminders.";panel.append(warning);actionRoot.append(panel);duplicatePanels.set(k,panel);
+          }
+          duplicatePanels.get(k).append(card);
+        }else (historical(m)?historyRoot:needsAction(m)?actionRoot:activeRoot).append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         node("h3",medicationName(m));
         node("p","Record status: "+(m.status||"unknown")+" · Source: FHIR MedicationRequest");
         const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
         // Missing instructions are a safety flag, not a reason to invent a dose.
-        if(!ds.length&&!historical(m)) node("p","Missing dosage instructions. Verify with your clinician or pharmacist; reminders are paused.");
+        if(!ds.length&&!historical(m)) node("p","Missing dosage instructions. Verify with your clinician or pharmacist; reminders are paused.").className="issue-warning";
         const duplicate=(groups.get(keyFor(m))||[]).length>1&&m.status==="active";
-        if(duplicate) node("p","Potential duplicate order — reminders paused for all matching records until reconciliation is implemented. Original records preserved.");
-        if(!historical(m)&&m.status!=="active") node("p","Prescription status requires clarification. Contact your physician or pharmacist to verify whether this medication is current. Automatic reminders are paused.");
-        const raw=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
+        if(duplicate) node("p","Source prescription ID: "+m.id);
+        if(!historical(m)&&m.status!=="active") node("p","Prescription status requires clarification. Contact your physician or pharmacist to verify whether this medication is current. Automatic reminders are paused.").className="issue-warning";=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
         ds.forEach(function(d){
           const q=(d.doseAndRate||[])[0]?.doseQuantity;
           const t=d.timing?.repeat;
@@ -234,6 +243,20 @@
         const label=node("label","Medication reconciliation: ");
         const select=document.createElement("select");label.append(select);
         ["Not reviewed","Taking","Not taking","Unsure"].forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;select.append(o);});
+        // Capture clinician-confirmed information and reminder preferences separately from FHIR.
+        // These temporary demo entries do not enable unsupported schedules or modify prescriptions.
+        if(m.status==="active"&&!duplicate){
+          const fields=node("details","");const heading=document.createElement("summary");heading.textContent="Enter confirmed instructions or reminder preferences";fields.append(heading);
+          const note=document.createElement("p");note.textContent="Enter only instructions verified with your clinician or pharmacist. These demo notes do not change the prescription or activate reminders.";fields.append(note);
+          const inputs=[];
+          [["Confirmed dosage and units","text"],["Confirmed frequency or instructions","text"],["Preferred reminder time","time"],["Second preferred reminder time (if applicable)","time"]].forEach(([title,type])=>{
+            const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.type=type;label.append(input);fields.append(label);inputs.push(input);
+          });
+          const saved=document.createElement("p");saved.setAttribute("role","status");
+          const save=document.createElement("button");save.type="button";save.textContent="Save demo notes";fields.append(save,saved);
+          save.onclick=()=>{saved.textContent=inputs.some(i=>i.value.trim())?"Demo notes recorded for this session. No reminder activated by these entries.":"Enter confirmed information first.";};
+          inputs.forEach(i=>i.addEventListener("input",()=>{saved.textContent="Unsaved demo notes";}));
+        }
         const status=node("p","No reminder confirmed.");status.setAttribute("role","status");
         const history=node("ul","");history.className="history";
         let confirmed=false,next=null;

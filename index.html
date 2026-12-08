@@ -23,6 +23,15 @@
 .reconcile-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:2px solid #687078;border-radius:50%;color:transparent;background:white;flex-shrink:0;font-weight:bold}
 .reconcile-option input:checked + .reconcile-mark{background:#222;border-color:#222;color:white}
 .reconcile-option input:focus-visible + .reconcile-mark{outline:3px solid #16718b;outline-offset:3px}
+[hidden]{display:none!important}
+.med-card .reconcile-option{display:inline-flex;margin:0;gap:8px}
+.reconcile-mark{background:#fff!important;color:transparent!important;border:2px solid #a0a6ab!important}
+.reconcile-option input:checked + .reconcile-mark{background:#222!important;color:#fff!important;border-color:#222!important}
+.rx-info{background:#f5f8fa;border-radius:10px;padding:12px;margin:12px 0}.rx-info div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.rx-info span{color:#52616c}
+.duplicate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.daily-hero{background:#145d62;color:white;border-radius:16px;padding:20px;margin:16px 0}.daily-hero h3{font-size:1.5rem;margin:8px 0}
+.daily-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #dce5e8}.daily-row p{margin:4px 0}.daily-time{margin-top:20px;color:#145d62;font-size:1.1rem}
+.daily-progress{width:100%;height:14px;accent-color:#21877e}.secondary-action{background:white;color:#155b76;border:1px solid #155b76}
 </style>
 </head>
 <body>
@@ -218,17 +227,17 @@
         slots.sort((a,b)=>a.time.localeCompare(b.time));
         if(!slots.length){const p=document.createElement("p");p.textContent="No confirmed scheduled reminders for today.";dashboard.append(p);}
         // Group medications sharing the same administration time.
-        const progress=document.createElement("p");dashboard.append(progress);
-        const updateProgress=()=>{progress.textContent=slots.filter(s=>doseEvents.has(date+"|"+s.m.id+"|"+s.time)).length+" of "+slots.length+" scheduled doses recorded";};updateProgress();
+        const progress=document.createElement("p");dashboard.append(progress);const bar=document.createElement("progress");bar.className="daily-progress";bar.max=slots.length||1;dashboard.append(bar);const hero=document.createElement("section");hero.className="daily-hero";dashboard.append(hero);
+        const updateProgress=()=>{const count=slots.filter(s=>doseEvents.has(date+"|"+s.m.id+"|"+s.time)).length;progress.textContent=count+" of "+slots.length+" scheduled doses recorded";bar.value=count;hero.replaceChildren();const now=new Date();const current=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");const next=slots.find(s=>s.time>=current&&!doseEvents.has(date+"|"+s.m.id+"|"+s.time));const h=document.createElement("h3");h.textContent=next?"Next scheduled reminder: "+fmt(next.time):"No further upcoming reminders today";hero.append(h);if(next){const p=document.createElement("p");p.textContent=slots.filter(s=>s.time===next.time&&!doseEvents.has(date+"|"+s.m.id+"|"+s.time)).map(s=>medicationName(s.m)).join(", ");hero.append(p);}const past=slots.filter(s=>s.time<current&&!doseEvents.has(date+"|"+s.m.id+"|"+s.time)).length;if(past){const p=document.createElement("p");p.textContent=past+" earlier scheduled doses not recorded. Check your actual dose history; do not take extra doses based on this demo.";hero.append(p);}};updateProgress();
         let lastTime="",group;
         slots.forEach(({m,time})=>{
-          if(time!==lastTime){group=document.createElement("section");group.className="med-card";dashboard.append(group);const h=document.createElement("h3");h.textContent=fmt(time)+(overnight(time)?" — overnight":"");group.append(h);lastTime=time;}
-          const card=document.createElement("div");card.style.padding="8px 0";group.append(card);
-          const title=document.createElement("strong");title.textContent=medicationName(m);card.append(title);
-          const instructions=document.createElement("p");instructions.textContent=m.dosageInstruction[0].text||"See imported instructions";card.append(instructions);
+          if(time!==lastTime){group=document.createElement("section");group.className="daily-time-group";dashboard.append(group);const h=document.createElement("h3");h.className="daily-time";h.textContent=fmt(time)+(overnight(time)?" — overnight":"");group.append(h);lastTime=time;}
+          const card=document.createElement("div");card.className="daily-row";group.append(card);const detail=document.createElement("div");card.append(detail);
+          const title=document.createElement("strong");title.textContent=medicationName(m);detail.append(title);
+          const instructions=document.createElement("p");const d=m.dosageInstruction[0],q=d.doseAndRate?.[0]?.doseQuantity;instructions.textContent=q?.value!=null?q.value+" "+(q.unit||q.code||"")+" · "+codeText(d.route):"See imported instructions";detail.append(instructions);
           const key=date+"|"+m.id+"|"+time;
-          const button=document.createElement("button");button.textContent=doseEvents.has(key)?"Recorded":"Record simulated dose";button.disabled=doseEvents.has(key);card.append(button);
-          const status=document.createElement("p");card.append(status);
+          const button=document.createElement("button");button.textContent=doseEvents.has(key)?"✓ Recorded":"Record dose (demo)";button.disabled=doseEvents.has(key);card.append(button);
+          const status=document.createElement("p");detail.append(status);
           if(doseEvents.has(key))status.textContent="Recorded at "+new Date(doseEvents.get(key)).toLocaleString();
           button.onclick=()=>{doseEvents.set(key,Date.now());button.disabled=true;button.textContent="Recorded";status.textContent="Simulated event recorded at "+new Date(doseEvents.get(key)).toLocaleString()+". Other reminder times unchanged.";updateProgress();};
         });
@@ -260,12 +269,12 @@
           const k=keyFor(m);
           if(!duplicatePanels.has(k)){
             const panel=document.createElement("section");panel.className="duplicate-group";
-            const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=medicationName(m)+" — Potential duplicate ("+groups.get(k).length+" matching prescriptions). Verify with your physician or pharmacist before enabling reminders.";panel.append(warning);actionRoot.append(panel);duplicatePanels.set(k,panel);
+            const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=medicationName(m)+" — Potential duplicate ("+groups.get(k).length+" matching prescriptions). Verify with your physician or pharmacist before enabling reminders.";panel.append(warning);actionRoot.append(panel);const grid=document.createElement("div");grid.className="duplicate-grid";panel.append(grid);duplicatePanels.set(k,grid);
           }
           duplicatePanels.get(k).append(card);
         }else (historical(m)?historyRoot:needsAction(m)?actionRoot:activeRoot).append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
-        node("h3",medicationName(m));
+        node("h3",duplicateOrder(m)?"Prescription "+(groups.get(keyFor(m)).indexOf(m)+1):medicationName(m));
         node("p","Record status: "+(m.status||"unknown")+" · Source: FHIR MedicationRequest");
         const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
         // Missing instructions are a safety flag, not a reason to invent a dose.
@@ -277,8 +286,10 @@
         ds.forEach(function(d){
           const q=(d.doseAndRate||[])[0]?.doseQuantity;
           const t=d.timing?.repeat;
+          const info=node("div","");info.className="rx-info";
+          const frequency=t?.frequency===1&&t?.periodUnit==="h"?"Every "+t.period+" hours":t?.period===1&&t?.periodUnit==="d"?({1:"Once daily",2:"Twice daily",3:"Three times daily"}[t.frequency]||t.frequency+" times daily"):t?.period===1&&t?.periodUnit==="wk"&&t.frequency===1?"Once weekly":t?.frequency&&t?.period?t.frequency+" per "+t.period+" "+t.periodUnit:"Not fully structured";
+          [["Dosage",q?.value!=null?q.value+" "+(q.unit||q.code||""):"Not recorded"],["Route",codeText(d.route)||"Not recorded"],["Frequency",frequency],["Status",m.status||"Unknown"]].forEach(([k,v])=>{const row=document.createElement("div"),label=document.createElement("span"),value=document.createElement("strong");label.textContent=k;value.textContent=v;row.append(label,value);info.append(row);});
           node("p",d.text||"Original text not recorded");
-          node("p","Structured: "+[q?.value!=null? q.value+" "+(q.unit||q.code||""):"Dose not recorded",codeText(d.route)||"Route not recorded",t?.frequency&&t?.period? t.frequency+" per "+t.period+" "+(t.periodUnit||""):"Timing not fully structured"].join(" · "));
         });
         // Completed prescriptions remain visible in history without active scheduling controls.
         if(m.status==="completed"){
@@ -313,7 +324,7 @@
         const reminderFields=document.createElement("div");reminderFields.hidden=true;
         select.addEventListener("change",()=>{reminderFields.hidden=select.value!=="Taking";});
         // Simulate a patient clarification request without sending data to a real clinic.
-        const clarification=node("button","Request medication clarification (demo)");
+        const clarification=node("button","Contact my healthcare provider (demo)");clarification.className="secondary-action";
         clarification.type="button";
         const requestPanel=node("div","");requestPanel.hidden=true;
         clarification.onclick=()=>{

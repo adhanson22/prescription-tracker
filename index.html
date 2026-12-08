@@ -75,8 +75,8 @@
 
       <section>
         <h2>SMART Health Link</h2>
-        <p class="muted">Synthetic data only. Shares the original imported clinical summary, not your local dose history or reconciliation choices. Anyone with the link may be able to read it.</p>
-        <p><button id="share" type="button">Create original health summary QR (demo)</button></p>
+        <p class="muted">Synthetic data only. Shares imported clinical records and optionally patient-reported medications, not local dose history or reconciliation choices. Anyone with the link may be able to read it.</p>
+        <p><label><input id="share-reported" type="checkbox" checked> Include my manually added medications</label></p><p><button id="share" type="button">Create health summary QR (demo)</button></p>
         <p id="share-status" class="muted"></p>
         <textarea id="share-link" hidden readonly></textarea>
         <p id="qr" aria-label="QR code for the SMART Health Link"></p>
@@ -91,6 +91,7 @@
     var params = new URLSearchParams(location.search);
     var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
     var summary = null;
+    var getReportedStatements = () => [];
 
     // Complete SMART OAuth authorization and retrieve the authorized patient context.
     FHIR.oauth2.ready()
@@ -107,8 +108,8 @@
     });
 
     document.getElementById("share").addEventListener("click", function () {
-      if (!summary || summary.epic || !confirm("Share the original synthetic sandbox summary using the public demo service? Do not share real patient data.")) return;
-      createHealthLink(summary).catch(function (error) {
+      if (!summary || summary.epic || !confirm("Share the selected synthetic sandbox summary using the public demo service? Do not share real patient data.")) return;
+      createHealthLink({...summary,reportedStatements:document.getElementById("share-reported").checked?getReportedStatements():[]}).catch(function (error) {
         document.getElementById("share-status").textContent = error.message || String(error);
       });
     });
@@ -197,6 +198,8 @@
       const overnight=v=>wake.value&&bed.value&&wake.value!==bed.value&&(wake.value<bed.value?(v<wake.value||v>=bed.value):(v>=bed.value&&v<wake.value));
       const reviews = new Map();
       const reported=[];
+      // Export local patient reports as FHIR statements, never as clinician-issued orders.
+      getReportedStatements=()=>reported.map(m=>({resourceType:"MedicationStatement",id:m.id.replace("reported-",""),status:"active",medicationCodeableConcept:{text:medicationName(m)},subject:{reference:"urn:uuid:"+summary.patient.id},informationSource:{reference:"urn:uuid:"+summary.patient.id,display:"Patient reported"},dateAsserted:new Date().toISOString(),note:[{text:"Patient-reported medication; not independently verified."},...(m.strength?[{text:"Reported strength/concentration: "+m.strength}]:[]),...(m.provider?[{text:"Reported prescriber: "+m.provider}]:[])],dosage:m.dosageInstruction.map(d=>({...d}))}));
       const plans = new Map();
       const doseEvents = new Map();
       const weeklyChanges=new Map();
@@ -673,7 +676,7 @@
       box.hidden = false;
       box.value = viewer;
       await drawQr(viewer);
-      status.textContent = "Scan this code, or copy the link.";
+      status.textContent = "Scan this code, or copy the link. Patient-reported medications included: "+(data.reportedStatements||[]).length+". Generate a new QR after changes.";
     }
 
     // Render the SMART Health Link as a scannable QR code.
@@ -695,7 +698,7 @@
       var entries = [entry(patient)];
       var problems = data.problems.map(entry);
       var allergies = data.allergies.map(entry);
-      var medications = data.medications.map(entry);
+      var medications = data.medications.concat(data.reportedStatements||[]).map(entry);
       var immunizations = data.immunizations.map(entry);
       var results = data.results.map(entry);
       entries = entries.concat(problems, allergies, medications, immunizations, results);
@@ -711,7 +714,7 @@
         section: [
           section("Problems", "11450-4", problems),
           section("Allergies and intolerances", "48765-2", allergies),
-          section("Medications", "10160-0", medications),
+          section("Medications (including patient-reported medications when selected)", "10160-0", medications),
           section("Immunizations", "11369-6", immunizations),
           section("Results", "30954-2", results)
         ]

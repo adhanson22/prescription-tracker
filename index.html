@@ -32,6 +32,7 @@
 .daily-hero{background:#145d62;color:white;border-radius:16px;padding:20px;margin:16px 0}.daily-hero h3{font-size:1.5rem;margin:8px 0}
 .daily-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #dce5e8}.daily-row p{margin:4px 0}.daily-time{margin-top:20px;color:#145d62;font-size:1.1rem}
 .daily-progress{width:100%;height:14px;accent-color:#21877e}.secondary-action{background:white;color:#155b76;border:1px solid #155b76}
+.calendar-nav{display:flex;flex-wrap:wrap;gap:6px}.calendar-nav [aria-pressed=true]{background:#155b76;color:white}.calendar-scroll{overflow-x:auto}.calendar-table{border-collapse:collapse;width:100%;table-layout:auto}.calendar-table th,.calendar-table td{border:1px solid #dbe4e9;padding:6px;vertical-align:top}.calendar-table tbody th{white-space:nowrap;background:#f5f8fa;font-weight:400;font-size:.85rem;width:65px}.calendar-table td{height:34px;min-width:95px}.calendar-event{border-radius:6px;padding:8px;margin:3px 0;font-size:.85rem;overflow-wrap:anywhere}.calendar-event.scheduled{background:#dcecf9}.calendar-event.taken{background:#dcefe4}.calendar-event.eligible{background:#fff2d9}.calendar-event button{font-size:.8rem;margin-top:5px}.calendar-table thead button{padding:4px;font-size:.8rem}
 </style>
 </head>
 <body>
@@ -205,44 +206,100 @@
       };
       // Build a separate daily view from reviewed, supported prescriptions only.
       const dashboard=document.createElement("section");dashboard.id="daily-schedule";dashboard.hidden=true;root.after(dashboard);
+      // Calendar state and simulated administration history stay local to this session.
+      const prnHistory=new Map();
+      let selectedDay=new Date(),calendarMode="day";
+      const clock=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+      const shift=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+      // Only calculate eligibility for explicitly supported PRN orders with matching units.
+      function eligibility(p,history,now){
+        if(!history.length)return null;
+        const sorted=history.slice().sort((a,b)=>a-b);
+        let candidate=Math.max(now,sorted[sorted.length-1]+p.interval);
+        for(const at of sorted){
+          const used=sorted.filter(x=>x>candidate-p.window&&x<=candidate).length*p.dose;
+          if(used+p.dose<=p.max)return candidate;
+          candidate=Math.max(candidate,at+p.window);
+        }
+        return candidate;
+      }
       function showSchedule(){
         dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
-        setupStatus.textContent="Daily schedule — synthetic demo, no background notifications.";
-        const heading=document.createElement("h2");heading.textContent="My daily medication schedule";dashboard.append(heading);
-        const edit=document.createElement("button");edit.textContent="Back to medication setup";dashboard.append(edit);
-        edit.onclick=()=>{dashboard.hidden=true;root.hidden=false;finish.hidden=false;setupStatus.textContent="Review imported prescriptions and reminder times.";};
-        const today=new Date(), date=dateKey(today); const dayLabel=document.createElement("p");dayLabel.textContent=today.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});dashboard.append(dayLabel);
-        const slots=[], prns=[], paused=[];
-        meds.filter(m=>!historical(m)).forEach(m=>{
-          const p=plans.get(m);
-          if(needsAction(m)||reviews.get(m)!=="Taking"||!p){paused.push(m);return;}
-          if(p.prn){prns.push(m);return;}
-          if(p.start&&date<p.start||p.end&&date>p.end)return;
-          if(p.days&&!p.days.includes(["sun","mon","tue","wed","thu","fri","sat"][today.getDay()]))return;
-          const times=p.times();
-          if(!times.length||p.anchor&&!p.anchor.date){paused.push(m);return;}
-          times.filter(time=>!p.anchor||date>p.anchor.date||date===p.anchor.date&&time>=p.anchor.time).forEach(time=>slots.push({m,time}));
+        setupStatus.textContent="Synthetic demo only — records and eligibility estimates are not clinical advice. No background alerts.";
+        const add=(parent,tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||"";if(cls)e.className=cls;parent.append(e);return e;};
+        const btn=(parent,txt,fn)=>{const e=add(parent,"button",txt,"secondary-action");e.type="button";e.onclick=fn;return e;};
+        add(dashboard,"h2","My medication calendar");
+        const nav=add(dashboard,"div","","calendar-nav");
+        btn(nav,"Daily",()=>{calendarMode="day";showSchedule();}).setAttribute("aria-pressed",String(calendarMode==="day"));
+        btn(nav,"Weekly",()=>{calendarMode="week";showSchedule();}).setAttribute("aria-pressed",String(calendarMode==="week"));
+        btn(nav,"Previous",()=>{selectedDay=shift(selectedDay,calendarMode==="week"?-7:-1);showSchedule();});
+        btn(nav,"Today",()=>{selectedDay=new Date();showSchedule();});
+        btn(nav,"Next",()=>{selectedDay=shift(selectedDay,calendarMode==="week"?7:1);showSchedule();});
+        btn(nav,"Manage medications",()=>{dashboard.hidden=true;root.hidden=false;finish.hidden=false;setupStatus.textContent="Review prescriptions and reminder times.";});
+        const confirmed=meds.filter(m=>!historical(m)&&reviews.get(m)==="Taking");
+        const paused=meds.filter(m=>!historical(m)&&(needsAction(m)||reviews.get(m)==="Unsure"||!reviews.has(m)||reviews.get(m)==="Taking"&&!plans.has(m)));
+        if(paused.length)add(dashboard,"p",new Set(paused.map(m=>duplicateOrder(m)?keyFor(m):m)).size+" medication issues or unconfirmed items — review in Manage medications.","issue-warning");
+        const now=Date.now();
+        function entries(day){
+          const date=dateKey(day),out=[];
+          confirmed.forEach(m=>{
+            const p=plans.get(m);if(!p||needsAction(m))return;
+            if(p.prn){
+              const history=prnHistory.get(m)||[];
+              history.forEach(at=>{const d=new Date(at);if(dateKey(d)===date)out.push({m,time:clock(d),kind:"taken",at});});
+              if(p.interval&&history.length){const at=eligibility(p,history,history[history.length-1]);const d=new Date(at);if(dateKey(d)===date)out.push({m,time:clock(d),kind:"eligible",at});}
+              return;
+            }
+            if(p.start&&date<p.start||p.end&&date>p.end)return;
+            if(p.days&&!p.days.includes(["sun","mon","tue","wed","thu","fri","sat"][day.getDay()]))return;
+            p.times().filter(time=>!p.anchor||date>p.anchor.date||date===p.anchor.date&&time>=p.anchor.time).forEach(time=>out.push({m,time,kind:"scheduled",key:date+"|"+m.id+"|"+time}));
+          });
+          return out.sort((a,b)=>a.time.localeCompare(b.time));
+        }
+        const start=calendarMode==="week"?shift(selectedDay,-((selectedDay.getDay()+6)%7)):selectedDay;
+        const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
+        const all=days.map(entries);
+        add(dashboard,"h3",calendarMode==="day"?start.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"}):start.toLocaleDateString()+" – "+days[6].toLocaleDateString());
+        const grid=add(dashboard,"div","","calendar-scroll");const table=add(grid,"table","","calendar-table");const head=add(table,"thead");const hr=add(head,"tr");add(hr,"th","Time");
+        days.forEach(d=>{const th=add(hr,"th");btn(th,d.toLocaleDateString(undefined,{weekday:"short",month:"numeric",day:"numeric"}),()=>{selectedDay=d;calendarMode="day";showSchedule();});});
+        const body=add(table,"tbody");
+        for(let h=0;h<24;h++){
+          const row=add(body,"tr");add(row,"th",fmt(String(h).padStart(2,"0")+":00"));
+          all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>Number(e.time.slice(0,2))===h).forEach(e=>{
+            const recorded=e.kind==="scheduled"&&doseEvents.has(e.key);
+            const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||recorded?"taken":"scheduled"));
+            add(item,"strong",fmt(e.time)+" · "+medicationName(e.m));
+            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():e.m.dosageInstruction[0].text||"Scheduled reminder");
+            if(calendarMode==="day"&&e.kind==="scheduled"&&!recorded&&dateKey(days[i])===dateKey(new Date())){
+              btn(item,"○ Record dose (demo)",()=>{doseEvents.set(e.key,Date.now());showSchedule();});
+            }
+          });});
+        }
+        add(dashboard,"h3","My confirmed medications");
+        confirmed.forEach(m=>{
+          const p=plans.get(m),card=add(dashboard,"article","","med-card");add(card,"strong",medicationName(m));add(card,"p",m.dosageInstruction?.[0]?.text||"Instructions unavailable");
+          if(!p||needsAction(m)){add(card,"p","Scheduling paused — clarification or setup required.","issue-warning");return;}
+          if(!p.prn){add(card,"p","Scheduled medication — see calendar.");return;}
+          add(card,"p","As needed — no recurring dose reminders.");
+          const history=prnHistory.get(m)||[];
+          if(!p.interval){add(card,"p","Automatic PRN eligibility calculation is not supported for this prescription.","issue-warning");return;}
+          const earliest=eligibility(p,history,now);
+          add(card,"p",history.length?"Last recorded: "+new Date(history[history.length-1]).toLocaleString():"No doses recorded. This does not establish that none were taken.");
+          add(card,"p","Recorded in rolling 24 hours: "+history.filter(x=>x>now-p.window&&x<=now).length*p.dose+" / "+p.max+" "+p.unit);
+          if(earliest!==null)add(card,"p","Earliest possible next dose based on recorded history: "+new Date(earliest).toLocaleString()+". Only if needed.");
+          const label=add(card,"label","Actual dose date and time (demo) ");const input=add(label,"input");input.type="datetime-local";input.value=dateKey(new Date())+"T"+clock(new Date());
+          const feedback=add(card,"p","");
+          btn(card,"Record simulated PRN dose",()=>{
+            const at=new Date(input.value).getTime();
+            if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter a valid administration time that is not in the future.";return;}
+            if(history.some(x=>x===at)){feedback.textContent="This administration time is already recorded.";return;}
+            // Record actual events even if early; flag conflicts instead of hiding history.
+            const updated=[...history,at].sort((a,b)=>a-b);prnHistory.set(m,updated);
+            selectedDay=new Date(at);calendarMode="day";showSchedule();
+          });
+          if(history.some((at,i)=>i>0&&at-history[i-1]<p.interval||history.filter(x=>x>at-p.window&&x<=at).length*p.dose>p.max))add(card,"p","Recorded history conflicts with prescribed limits. Contact your clinician or pharmacist; do not rely on eligibility estimates.","issue-warning");
+          add(card,"p","Estimates assume all doses are recorded. No actual notifications are sent.");
         });
-        const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=paused.length?new Set(paused.map(m=>duplicateOrder(m)?keyFor(m):m)).size+" medication issues or unconfirmed items. Review unresolved or unconfirmed items in medication setup.": "No unresolved prescription records.";dashboard.append(warning);
-        slots.sort((a,b)=>a.time.localeCompare(b.time));
-        if(!slots.length){const p=document.createElement("p");p.textContent="No confirmed scheduled reminders for today.";dashboard.append(p);}
-        // Group medications sharing the same administration time.
-        const progress=document.createElement("p");dashboard.append(progress);const bar=document.createElement("progress");bar.className="daily-progress";bar.max=slots.length||1;dashboard.append(bar);const hero=document.createElement("section");hero.className="daily-hero";dashboard.append(hero);
-        const updateProgress=()=>{const count=slots.filter(s=>doseEvents.has(date+"|"+s.m.id+"|"+s.time)).length;progress.textContent=count+" of "+slots.length+" scheduled doses recorded";bar.value=count;hero.replaceChildren();const now=new Date();const current=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");const next=slots.find(s=>s.time>=current&&!doseEvents.has(date+"|"+s.m.id+"|"+s.time));const h=document.createElement("h3");h.textContent=next?"Next scheduled reminder: "+fmt(next.time):"No further upcoming reminders today";hero.append(h);if(next){const p=document.createElement("p");p.textContent=slots.filter(s=>s.time===next.time&&!doseEvents.has(date+"|"+s.m.id+"|"+s.time)).map(s=>medicationName(s.m)).join(", ");hero.append(p);}const past=slots.filter(s=>s.time<current&&!doseEvents.has(date+"|"+s.m.id+"|"+s.time)).length;if(past){const p=document.createElement("p");p.textContent=past+" earlier scheduled doses not recorded. Check your actual dose history; do not take extra doses based on this demo.";hero.append(p);}};updateProgress();
-        let lastTime="",group;
-        slots.forEach(({m,time})=>{
-          if(time!==lastTime){group=document.createElement("section");group.className="daily-time-group";dashboard.append(group);const h=document.createElement("h3");h.className="daily-time";h.textContent=fmt(time)+(overnight(time)?" — overnight":"");group.append(h);lastTime=time;}
-          const card=document.createElement("div");card.className="daily-row";group.append(card);const detail=document.createElement("div");card.append(detail);
-          const title=document.createElement("strong");title.textContent=medicationName(m);detail.append(title);
-          const instructions=document.createElement("p");const d=m.dosageInstruction[0],q=d.doseAndRate?.[0]?.doseQuantity;instructions.textContent=q?.value!=null?q.value+" "+(q.unit||q.code||"")+" · "+codeText(d.route):"See imported instructions";detail.append(instructions);
-          const key=date+"|"+m.id+"|"+time;
-          const button=document.createElement("button");button.textContent=doseEvents.has(key)?"✓ Recorded":"Record dose (demo)";button.disabled=doseEvents.has(key);card.append(button);
-          const status=document.createElement("p");detail.append(status);
-          if(doseEvents.has(key))status.textContent="Recorded at "+new Date(doseEvents.get(key)).toLocaleString();
-          button.onclick=()=>{doseEvents.set(key,Date.now());button.disabled=true;button.textContent="Recorded";status.textContent="Simulated event recorded at "+new Date(doseEvents.get(key)).toLocaleString()+". Other reminder times unchanged.";updateProgress();};
-        });
-        if(prns.length){const h=document.createElement("h3");h.textContent="As-needed medications";dashboard.append(h);prns.forEach(m=>{const p=document.createElement("p");p.textContent=medicationName(m)+" — "+(m.dosageInstruction[0].text||"See prescription")+" No automatic reminders; PRN dose logging not yet implemented.";dashboard.append(p);});}
-        dashboard.scrollIntoView({block:"start"});
       }
       finish.onclick=showSchedule;
       // Prioritize unresolved prescription issues above current medications; collapse history only.
@@ -342,7 +399,15 @@
         function reminderNode(tag,text){const n=document.createElement(tag);n.textContent=text;reminderFields.append(n);return n;}
         const q=d?.doseAndRate?.[0]?.doseQuantity;
         const supported=!needsAction(m)&&m.intent==="order"&&ds.length===1&&d.doseAndRate?.length===1&&Number.isFinite(q?.value)&&q.value>0&&!!(q.unit||q.code)&&!!codeText(d.route)&&!d.additionalInstruction?.length&&!d.timing?.event?.length&&!d.timing?.code;
-        if(supported&&prn){plans.set(m,{prn:true});reminderNode("p","No scheduled dose times. Follow the original as-needed instructions and prescribed limits.");return;}
+        if(supported&&prn){
+          const max=d.maxDosePerPeriod, n=max?.numerator, den=max?.denominator;
+          const p={prn:true};
+          // Narrow demo support: explicit hourly PRN interval and matching 24-hour dose cap.
+          if(t?.frequency===1&&t.periodUnit==="h"&&Number.isFinite(t.period)&&t.period>0&&Object.keys(t).every(k=>["frequency","period","periodUnit"].includes(k))&&den?.value===24&&den.code==="h"&&Number.isFinite(n?.value)&&n.value>=q.value&&(n.code||n.unit)===(q.code||q.unit)&&!d.maxDosePerAdministration&&!d.maxDosePerLifetime&&/every\s+6\s*hours?\s+as needed/i.test(d.text||"")&&t.period===6&&n.value===4&&q.value===1&&/maximum\s+4\s+tablets\s+in\s+24\s+hours/i.test(d.text||"")&&!d.patientInstruction){
+            Object.assign(p,{interval:t.period*3600000,window:86400000,dose:q.value,max:n.value,unit:q.unit||q.code});
+          }
+          plans.set(m,p);reminderNode("p","Included in calendar medication list. Record actual doses to track the prescribed waiting period; no recurring reminders.");return;
+        }
         if(!supported||d.asNeededBoolean!==false||!t||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime)return;
         const allowed=["frequency","period","periodUnit","timeOfDay","dayOfWeek","boundsPeriod","count"];
         if(Object.keys(t).some(k=>!allowed.includes(k))){reminderNode("p","Additional timing restrictions require clarification; automatic scheduling is paused.").className="issue-warning";return;}

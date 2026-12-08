@@ -174,6 +174,14 @@
       meds.filter(m=>m.status==="active").forEach(m=>{
         const k=keyFor(m); if(!groups.has(k))groups.set(k,[]); groups.get(k).push(m);
       });
+      // Optional routine preferences flag overnight doses without changing prescription timing.
+      const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+      const fmt=v=>{const [h,m]=v.split(":").map(Number);return (h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" AM":" PM");};
+      const routine=document.createElement("fieldset");const legend=document.createElement("legend");legend.textContent="My daily routine (optional)";routine.append(legend);root.append(routine);
+      function routineTime(title){const l=document.createElement("label");l.textContent=title+" ";const i=document.createElement("input");i.type="time";l.append(i);routine.append(l);return i;}
+      const wake=routineTime("Usual wake-up time"),bed=routineTime("Usual bedtime");
+      const note=document.createElement("p");note.textContent="We flag overnight reminders but never remove prescribed doses.";routine.append(note);
+      const overnight=v=>wake.value&&bed.value&&wake.value!==bed.value&&(wake.value<bed.value?(v<wake.value||v>=bed.value):(v>=bed.value&&v<wake.value));
       const reviews = new Map();
       const plans = new Map();
       const doseEvents = new Map();
@@ -194,7 +202,7 @@
         const heading=document.createElement("h2");heading.textContent="My daily medication schedule";dashboard.append(heading);
         const edit=document.createElement("button");edit.textContent="Back to medication setup";dashboard.append(edit);
         edit.onclick=()=>{dashboard.hidden=true;root.hidden=false;finish.hidden=false;setupStatus.textContent="Review imported prescriptions and reminder times.";};
-        const today=new Date(), date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+        const today=new Date(), date=dateKey(today); const dayLabel=document.createElement("p");dayLabel.textContent=today.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});dashboard.append(dayLabel);
         const slots=[], prns=[], paused=[];
         meds.filter(m=>!historical(m)).forEach(m=>{
           const p=plans.get(m);
@@ -203,21 +211,26 @@
           if(p.start&&date<p.start||p.end&&date>p.end)return;
           if(p.days&&!p.days.includes(["sun","mon","tue","wed","thu","fri","sat"][today.getDay()]))return;
           const times=p.times();
-          if(!times.length){paused.push(m);return;}
-          times.forEach(time=>slots.push({m,time}));
+          if(!times.length||p.anchor&&!p.anchor.date){paused.push(m);return;}
+          times.filter(time=>!p.anchor||date>p.anchor.date||date===p.anchor.date&&time>=p.anchor.time).forEach(time=>slots.push({m,time}));
         });
-        const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=paused.length?paused.length+" prescription records not scheduled. Review unresolved or unconfirmed items in medication setup.": "No unresolved prescription records.";dashboard.append(warning);
+        const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=paused.length?new Set(paused.map(m=>duplicateOrder(m)?keyFor(m):m)).size+" medication issues or unconfirmed items. Review unresolved or unconfirmed items in medication setup.": "No unresolved prescription records.";dashboard.append(warning);
         slots.sort((a,b)=>a.time.localeCompare(b.time));
         if(!slots.length){const p=document.createElement("p");p.textContent="No confirmed scheduled reminders for today.";dashboard.append(p);}
+        // Group medications sharing the same administration time.
+        const progress=document.createElement("p");dashboard.append(progress);
+        const updateProgress=()=>{progress.textContent=slots.filter(s=>doseEvents.has(date+"|"+s.m.id+"|"+s.time)).length+" of "+slots.length+" scheduled doses recorded";};updateProgress();
+        let lastTime="",group;
         slots.forEach(({m,time})=>{
-          const card=document.createElement("article");card.className="med-card";dashboard.append(card);
-          const title=document.createElement("h3");title.textContent=time+" — "+medicationName(m);card.append(title);
+          if(time!==lastTime){group=document.createElement("section");group.className="med-card";dashboard.append(group);const h=document.createElement("h3");h.textContent=fmt(time)+(overnight(time)?" — overnight":"");group.append(h);lastTime=time;}
+          const card=document.createElement("div");card.style.padding="8px 0";group.append(card);
+          const title=document.createElement("strong");title.textContent=medicationName(m);card.append(title);
           const instructions=document.createElement("p");instructions.textContent=m.dosageInstruction[0].text||"See imported instructions";card.append(instructions);
           const key=date+"|"+m.id+"|"+time;
           const button=document.createElement("button");button.textContent=doseEvents.has(key)?"Recorded":"Record simulated dose";button.disabled=doseEvents.has(key);card.append(button);
           const status=document.createElement("p");card.append(status);
           if(doseEvents.has(key))status.textContent="Recorded at "+new Date(doseEvents.get(key)).toLocaleString();
-          button.onclick=()=>{doseEvents.set(key,Date.now());button.disabled=true;button.textContent="Recorded";status.textContent="Simulated event recorded at "+new Date(doseEvents.get(key)).toLocaleString()+". Other reminder times unchanged.";};
+          button.onclick=()=>{doseEvents.set(key,Date.now());button.disabled=true;button.textContent="Recorded";status.textContent="Simulated event recorded at "+new Date(doseEvents.get(key)).toLocaleString()+". Other reminder times unchanged.";updateProgress();};
         });
         if(prns.length){const h=document.createElement("h3");h.textContent="As-needed medications";dashboard.append(h);prns.forEach(m=>{const p=document.createElement("p");p.textContent=medicationName(m)+" — "+(m.dosageInstruction[0].text||"See prescription")+" No automatic reminders; PRN dose logging not yet implemented.";dashboard.append(p);});}
         dashboard.scrollIntoView({block:"start"});
@@ -338,15 +351,16 @@
           plan.days=t.dayOfWeek;plan.times=()=>imported.map(v=>v.slice(0,5));reminderNode("p","Weekly reminder imported: "+plan.days.join(", ")+" "+plan.times().join(", "));
         }else if(simple&&Number.isInteger(t.period)&&24%t.period===0){
           const label=reminderNode("label","First scheduled dose time (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);
-          plan.times=()=>{if(!validTime(input.value))return [];const [h,min]=input.value.split(":").map(Number);return Array.from({length:24/t.period},(_,i)=>{const n=(h*60+min+i*t.period*60)%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");});};
-        }else if(t.period===1&&t.periodUnit==="d"&&t.frequency===2&&!imported.length&&!t.dayOfWeek?.length){
-          const inputs=[1,2].map(i=>{const label=reminderNode("label","Reminder time "+i+" (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);return input;});
-          plan.times=()=>inputs.every(i=>validTime(i.value))&&inputs[0].value!==inputs[1].value?inputs.map(i=>i.value):[];
+          const dl=reminderNode("label","First scheduled dose date");const di=document.createElement("input");di.type="date";di.value=dateKey(new Date());dl.append(di);
+          plan.times=()=>{plan.anchor={date:di.value,time:input.value};if(!di.value||!validTime(input.value))return [];const [h,min]=input.value.split(":").map(Number);return Array.from({length:24/t.period},(_,i)=>{const n=(h*60+min+i*t.period*60)%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");});};
+        }else if(t.period===1&&t.periodUnit==="d"&&[1,2,3].includes(t.frequency)&&!imported.length&&!t.dayOfWeek?.length){
+          const inputs=Array.from({length:t.frequency},(_,i)=>i+1).map(i=>{const label=reminderNode("label","Reminder time "+i+" (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);return input;});
+          plan.times=()=>inputs.every(i=>validTime(i.value))&&new Set(inputs.map(i=>i.value)).size===inputs.length?inputs.map(i=>i.value):[];
         }else return;
         // Preview the same fixed reminder times used by the dashboard.
         const preview=reminderNode("p","");preview.setAttribute("role","status");
-        function updatePreview(){const times=plan.times();preview.textContent=times.length?"Planned reminders: "+times.join(", ")+(plan.days?" ("+plan.days.join(", ")+")":""):"Enter all required reminder times.";}
-        reminderFields.addEventListener("input",updatePreview);updatePreview();
+        function updatePreview(){const times=plan.times();preview.textContent=times.length?"Planned reminders: "+times.map(fmt).join(", ")+(plan.days?" ("+plan.days.join(", ")+")":""):"Enter all required reminder times.";}
+        const night=reminderNode("p","");night.className="issue-warning";const refresh=()=>{updatePreview();night.textContent=plan.times().some(overnight)?"This schedule includes overnight doses. Adjust the starting time if consistent with your prescription, or clarify with your clinician. Do not skip prescribed doses.":"";};reminderFields.addEventListener("input",refresh);routine.addEventListener("input",refresh);refresh();
         plans.set(m,plan);
 
       });

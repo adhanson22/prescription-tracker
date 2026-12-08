@@ -243,6 +243,7 @@
         const now=Date.now();
         function entries(day){
           const date=dateKey(day),out=[];
+          doseEvents.forEach((at,key)=>{const [scheduledDate,id,time]=key.split("|");const m=meds.find(x=>x.id===id);const d=new Date(at);if(m&&dateKey(d)===date&&(scheduledDate!==date||time!==clock(d)))out.push({m,time:clock(d),kind:"actual",key,at});});
           manualHistory.forEach((history,m)=>history.forEach(at=>{const d=new Date(at);if(dateKey(d)===date)out.push({m,time:clock(d),kind:"manual",at});}));
           confirmed.forEach(m=>{
             const p=plans.get(m);if(!p||needsAction(m))return;
@@ -291,9 +292,30 @@
           const row=add(body,"tr");add(row,"th",fmt(String(h).padStart(2,"0")+":00"));
           all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>Number(e.time.slice(0,2))===h).forEach(e=>{
             const recorded=e.kind==="scheduled"&&doseEvents.has(e.key);
-            const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||recorded?"taken":"scheduled"));
+            const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"taken":"scheduled"));
             add(item,"strong",fmt(e.time)+" · "+medicationName(e.m));
-            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():e.m.dosageInstruction[0].text||"Scheduled reminder");
+            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"||e.kind==="actual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():e.m.dosageInstruction[0].text||"Scheduled reminder");
+            // Correct a local administration record without altering the source prescription.
+            if(calendarMode==="day"&&(recorded||["actual","manual","taken"].includes(e.kind))){
+              btn(item,"Edit recorded dose",()=>{
+                const map=e.kind==="manual"?manualHistory:e.kind==="taken"?prnHistory:doseEvents;
+                const isList=map!==doseEvents;
+                const old=isList?e.at:map.get(e.key);
+                const editor=add(item,"div","","dose-editor");
+                const d=new Date(old),label=add(editor,"label","Actual administration time ");
+                const input=add(label,"input");input.type="datetime-local";input.value=dateKey(d)+"T"+clock(d);
+                const feedback=add(editor,"p","");
+                btn(editor,"Save correction",()=>{
+                  const at=new Date(input.value).getTime();
+                  if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter a valid time that is not in the future.";return;}
+                  if(isList){const history=map.get(e.m)||[];if(history.some(x=>x!==old&&x===at)){feedback.textContent="A dose is already recorded at this time.";return;}map.set(e.m,history.map(x=>x===old?at:x).sort((a,b)=>a-b));}
+                  else map.set(e.key,at);
+                  selectedDay=new Date(at);showSchedule();
+                });
+                btn(editor,"Undo recorded dose",()=>{if(!window.confirm("Remove this accidental demo administration record?"))return;if(isList)map.set(e.m,(map.get(e.m)||[]).filter(x=>x!==old));else map.delete(e.key);showSchedule();});
+                btn(editor,"Cancel",()=>editor.remove());
+              });
+            }
             if(calendarMode==="day"&&e.kind==="scheduled"&&!recorded&&dateKey(days[i])===dateKey(new Date())){
               btn(item,"○ Record dose (demo)",()=>{doseEvents.set(e.key,Date.now());showSchedule();});
             }

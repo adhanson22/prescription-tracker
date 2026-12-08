@@ -421,7 +421,7 @@
       const form=document.createElement("form");manual.append(form);
       function field(title,type="text"){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const i=document.createElement("input");i.type=type;l.append(i);form.append(l);return i;}
       function choice(title,values){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const s=document.createElement("select");values.forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;s.append(o);});l.append(s);form.append(l);return s;}
-      const name=field("Medication name"),strength=field("Strength or concentration (optional)"),dose=field("Prescribed dose amount","number"),unit=field("Dose unit (as written on label)"),route=choice("Route",[["","Select route"],["Oral","Oral"],["Subcutaneous","Subcutaneous injection"],["Intramuscular","Intramuscular injection"],["Topical","Topical"],["Inhalation","Inhalation"],["Other","Other"]]),provider=field("Prescribing provider (optional)"),instructions=field("Current label or clinician instructions");
+      const name=field("Medication name"),strength=field("Strength or concentration (optional)"),dose=field("Dose amount (optional)","number"),unit=field("Dose unit, e.g. tablet (optional)"),route=choice("Route (optional)",[["","Select route"],["Oral","Oral"],["Subcutaneous","Subcutaneous injection"],["Intramuscular","Intramuscular injection"],["Topical","Topical"],["Inhalation","Inhalation"],["Other","Other"]]),provider=field("Prescribing provider (optional)"),instructions=field("Current label or clinician instructions (optional)");
       dose.min="0";dose.step="any";
       const freq=choice("Frequency",[["daily","Once daily"],["twice","Twice daily"],["three","Three times daily"],["weekly","Once weekly"],["interval","Every specified number of hours"],["manual","No fixed schedule / as needed"]]);
       const weekday=choice("Day of week",["sun","mon","tue","wed","thu","fri","sat"].map((v,i)=>[v,["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][i]]));
@@ -442,15 +442,17 @@
       form.onsubmit=e=>{
         e.preventDefault();const f=freq.value,n=Number(dose.value),h=Number(interval.value);
         const fail=t=>{feedback.textContent=t;};
-        if(!name.value.trim()||!Number.isFinite(n)||n<=0||!unit.value.trim()||!route.value||!instructions.value.trim()||!confirm.checked)return fail("Enter the medication, dose, unit, route and current instructions, then confirm.");
+        if(!name.value.trim()||!confirm.checked)return fail("Enter the medication name and confirm your known schedule. Do not guess missing instructions.");
+        if(dose.value&&(!Number.isFinite(n)||n<=0))return fail("Enter a positive dose amount or leave it blank.");
+        if(Boolean(dose.value)!==Boolean(unit.value.trim()))return fail("Enter both dose amount and unit, or leave both blank.");
         if([...meds,...reported].some(m=>medicationName(m).trim().toLowerCase()===name.value.trim().toLowerCase()))return fail("A matching medication name is already present. Review it with your care team before adding another schedule.");
         let times=f==="manual"?[]:[t1.value,...(f==="twice"||f==="three"?[t2.value]:[]),...(f==="three"?[t3.value]:[])];
         if(f!=="manual"&&(!start.value||end.value&&end.value<start.value||times.some(t=>!/^\d{2}:\d{2}$/.test(t))||new Set(times).size!==times.length))return fail("Enter a valid start date and distinct reminder times.");
         if(f==="interval"){if(!Number.isInteger(h)||h<1||h>24||24%h!==0)return fail("This demo supports fixed hourly intervals that divide 24 evenly. Other intervals require a different scheduling method.");const [hh,mm]=t1.value.split(":").map(Number);times=Array.from({length:24/h},(_,i)=>String((hh+i*h)%24).padStart(2,"0")+":"+String(mm).padStart(2,"0"));}
-        const m={id:"reported-"+crypto.randomUUID(),patientReported:true,status:"active",medicationCodeableConcept:{text:name.value.trim()},strength:strength.value,provider:provider.value,dosageInstruction:[{text:instructions.value,route:{text:route.value},doseAndRate:[{doseQuantity:{value:n,unit:unit.value.trim()}}]}]};
+        const m={id:"reported-"+crypto.randomUUID(),patientReported:true,status:"active",medicationCodeableConcept:{text:name.value.trim()},strength:strength.value,provider:provider.value,dosageInstruction:[{text:instructions.value.trim()||"Patient-selected reminder; detailed instructions not recorded.",...(route.value?{route:{text:route.value}}:{}),...(dose.value?{doseAndRate:[{doseQuantity:{value:n,unit:unit.value.trim()}}]}:{})}]};
         const p=f==="manual"?{prn:true}:{times:()=>times.slice().sort(),start:start.value,end:end.value||undefined,...(f==="weekly"?{days:[weekday.value]}:{}),...(f==="interval"?{anchor:{date:start.value,time:t1.value}}:{})};
         reported.push(m);plans.set(m,p);reviews.set(m,"Taking");
-        const li=document.createElement("li");li.textContent=medicationName(m)+" — "+n+" "+unit.value+" · "+(f==="manual"?"Record as taken":times.join(", "))+" · Patient reported";
+        const li=document.createElement("li");li.textContent=medicationName(m)+" — "+(dose.value?n+" "+unit.value:"Dose not recorded")+" · "+(f==="manual"?"Record as taken":times.join(", "))+" · Patient reported";
         const remove=document.createElement("button");remove.type="button";remove.textContent="Remove schedule";remove.onclick=()=>{if(!window.confirm("Remove this patient-reported demo schedule?"))return;reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);li.remove();};li.append(remove);list.append(li);
         form.reset();start.value=dateKey(new Date());visibility();form.hidden=true;nextActions.hidden=false;another.focus();
       };

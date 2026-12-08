@@ -29,7 +29,14 @@
       + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_")
       + "/fhir";
 
-    var epic = new URLSearchParams(location.search).get("source") === "epic";
+    var params = new URLSearchParams(location.search);
+    var epic = params.get("source") === "epic";
+    var customIss = params.get("iss");
+    if (customIss && !/^https:\/\/launch\.smarthealthit\.org\/v\/r4\/sim\/[A-Za-z0-9_-]+\/fhir\/?$/.test(customIss)) {
+      document.querySelector("h1").textContent = "Invalid sandbox URL";
+      document.getElementById("error").textContent = "Use an R4 simulator FHIR Base URL from the SMART Launcher.";
+      throw new Error("Invalid sandbox issuer");
+    }
     if (epic) document.querySelector("main p").textContent = "Continue to Epic MyChart sandbox using a synthetic test account only.";
     // authorize() redirects the browser. Code after it does not run
     // unless the sandbox cannot be reached.
@@ -41,7 +48,7 @@
       // Must be this app's index.html. fhir-client turns the relative URL
       // into the full GitHub Pages URL before sending it.
       redirectUri: "index.html",
-      iss: epic ? "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/" : sandboxIss,
+      iss: epic ? "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/" : (customIss || sandboxIss),
       pkceMode: "required"
     }).catch(function (error) {
       document.querySelector("h1").textContent = "Could not start sign-in";

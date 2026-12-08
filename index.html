@@ -18,6 +18,11 @@
     #qr { display: none; margin-top: 0.75rem; }
   body{background:#f3f7fa;color:#183247;max-width:54rem}main{background:white;padding:clamp(16px,4vw,32px);border-radius:16px}button{background:#155b76;color:white;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2878a0;outline-offset:3px}.med-card{border:1px solid #cbdbe4;border-radius:12px;padding:16px;margin:12px 0}.med-card h3{margin:0 0 8px;font-size:1.1rem}.med-card label{display:block;margin:10px 0}.med-card input,.med-card select{font:inherit;max-width:100%}.med-card p{overflow-wrap:anywhere}.med-card button{margin:4px 6px 4px 0}.med-card .history{font-size:.9rem}summary{cursor:pointer;font-weight:600}textarea{box-sizing:border-box}
 .issue-warning{color:#a51d25;font-weight:700}.duplicate-group{border:2px solid #a51d25;border-radius:12px;padding:12px;margin:12px 0}.duplicate-group .med-card{margin:8px 0}.med-card input{display:block;margin:4px 0}
+.reconcile-option{display:inline-flex;align-items:center;gap:8px;position:relative;cursor:pointer;min-height:44px;padding:4px 8px;color:inherit}
+.reconcile-option input[type=radio]{position:absolute;opacity:0;width:24px;height:24px;margin:0}
+.reconcile-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:2px solid #687078;border-radius:50%;color:transparent;background:white;flex-shrink:0;font-weight:bold}
+.reconcile-option input:checked + .reconcile-mark{background:#222;border-color:#222;color:white}
+.reconcile-option input:focus-visible + .reconcile-mark{outline:3px solid #16718b;outline-offset:3px}
 </style>
 </head>
 <body>
@@ -280,14 +285,17 @@
         node("p",prn?"As needed — no automatic dose reminders.":simple?"Choose a starting reminder time consistent with your prescription.":t?.period===1&&t?.periodUnit==="d"&&t?.frequency===2&&!t?.timeOfDay?.length?"Your prescription specifies twice daily. Please select two daily reminder times.":t?.timeOfDay?.length?"Prescription includes specific reminder times.":"Schedule requires review; no automatic interval inferred.");
         // Record patient review choices locally, separate from the source FHIR order.
         const label=node("fieldset","");const legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";label.append(legend);
-        const choices=document.createElement("div");choices.style.display="flex";choices.style.flexWrap="wrap";choices.style.gap="8px";label.append(choices);
+        // Native radio controls provide keyboard navigation and one clear selection.
+        const choices=document.createElement("div");choices.style.display="flex";choices.style.flexWrap="wrap";choices.style.gap="16px";label.append(choices);
         const select=document.createElement("select");select.hidden=true;label.append(select);
-        const buttons=[];
         [["Not reviewed","Not reviewed"],["Taking","Yes"],["Not taking","No"],["Unsure","Unsure"]].forEach(([v,title])=>{
           const o=document.createElement("option");o.value=v;o.textContent=v;select.append(o);
           if(v==="Not reviewed")return;
-          const button=document.createElement("button");button.type="button";button.textContent=title;button.setAttribute("aria-pressed","false");choices.append(button);buttons.push(button);
-          button.onclick=()=>{select.value=v;buttons.forEach(b=>{const selected=b===button;b.setAttribute("aria-pressed",String(selected));b.style.outline=selected?"3px solid #16718b":"";b.style.fontWeight=selected?"700":"";});select.dispatchEvent(new Event("change"));};
+          const option=document.createElement("label");option.className="reconcile-option";
+          const radio=document.createElement("input");radio.type="radio";radio.name="reconcile-"+meds.indexOf(m);radio.value=v;
+          const mark=document.createElement("span");mark.className="reconcile-mark";mark.setAttribute("aria-hidden","true");mark.textContent="✓";
+          option.append(radio,mark,document.createTextNode(title));choices.append(option);
+          radio.addEventListener("change",()=>{if(radio.checked){select.value=v;select.dispatchEvent(new Event("change"));}});
         });
         const reminderFields=document.createElement("div");reminderFields.hidden=true;
         select.addEventListener("change",()=>{reminderFields.hidden=select.value!=="Taking";});

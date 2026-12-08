@@ -45,7 +45,7 @@
       <h2>Patient</h2>
       <p id="identity"></p><p id="source" class="muted"></p>
 
-      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish medication review</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details><summary>My health information</summary><h2>Health conditions</h2>
+      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details><summary>My health information</summary><h2>Health conditions</h2>
       <ul id="problems"></ul>
       <h2>Allergies and intolerances</h2>
       <ul id="allergies"></ul>
@@ -170,6 +170,10 @@
         const k=keyFor(m); if(!groups.has(k))groups.set(k,[]); groups.get(k).push(m);
       });
       const reviews = new Map();
+      const plans = new Map();
+      const doseEvents = new Map();
+      document.getElementById("daily-schedule")?.remove();
+      root.hidden=false;
       const setupStatus=document.getElementById("setup-status");
       const finish=document.getElementById("finish-setup");
       setupStatus.textContent="Step 1: Review imported prescriptions. Unresolved items will remain paused.";
@@ -177,20 +181,43 @@
       document.getElementById("reset-setup").onclick=()=>{
         if(window.confirm("Reset local demo review, schedules and recorded doses? Original FHIR records will not change.")) renderManager(meds);
       };
-      // Display a review summary next to the Finish button, including unresolved issues.
-      const reviewSummary=document.createElement("section");
-      reviewSummary.id="review-summary";reviewSummary.setAttribute("role","status");reviewSummary.hidden=true;finish.after(reviewSummary);
-      finish.onclick=()=>{
-        const relevant=meds.filter(m=>!["completed","stopped","cancelled"].includes(m.status));
-        reviewSummary.replaceChildren();reviewSummary.hidden=false;
-        const heading=document.createElement("h3");heading.textContent="Medication review summary";reviewSummary.append(heading);
-        ["Taking","Not taking","Unsure","Not reviewed"].forEach(choice=>{
-          const p=document.createElement("p");p.textContent=choice+": "+relevant.filter(m=>(reviews.get(m)||"Not reviewed")===choice).length;reviewSummary.append(p);
+      // Build a separate daily view from reviewed, supported prescriptions only.
+      const dashboard=document.createElement("section");dashboard.id="daily-schedule";dashboard.hidden=true;root.after(dashboard);
+      function showSchedule(){
+        dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
+        setupStatus.textContent="Daily schedule — synthetic demo, no background notifications.";
+        const heading=document.createElement("h2");heading.textContent="My daily medication schedule";dashboard.append(heading);
+        const edit=document.createElement("button");edit.textContent="Back to medication setup";dashboard.append(edit);
+        edit.onclick=()=>{dashboard.hidden=true;root.hidden=false;finish.hidden=false;setupStatus.textContent="Review imported prescriptions and reminder times.";};
+        const today=new Date(), date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+        const slots=[], prns=[], paused=[];
+        meds.filter(m=>!historical(m)).forEach(m=>{
+          const p=plans.get(m);
+          if(needsAction(m)||reviews.get(m)!=="Taking"||!p){paused.push(m);return;}
+          if(p.prn){prns.push(m);return;}
+          if(p.start&&date<p.start||p.end&&date>p.end)return;
+          if(p.days&&!p.days.includes(["sun","mon","tue","wed","thu","fri","sat"][today.getDay()]))return;
+          const times=p.times();
+          if(!times.length){paused.push(m);return;}
+          times.forEach(time=>slots.push({m,time}));
         });
-        const p=document.createElement("p");p.textContent="Records requiring clarification: "+relevant.filter(m=>needsAction(m)||["Unsure","Not taking"].includes(reviews.get(m))).length+". Unresolved reminders remain paused. Review choices do not change your prescriptions.";reviewSummary.append(p);
-        const next=document.createElement("p");next.textContent="Next: confirm supported schedules for verified medications above. Full schedule setup is not yet implemented.";reviewSummary.append(next);
-        reviewSummary.scrollIntoView({block:"nearest"});
-      };
+        const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=paused.length?paused.length+" prescription records not scheduled. Review unresolved or unconfirmed items in medication setup.": "No unresolved prescription records.";dashboard.append(warning);
+        slots.sort((a,b)=>a.time.localeCompare(b.time));
+        if(!slots.length){const p=document.createElement("p");p.textContent="No confirmed scheduled reminders for today.";dashboard.append(p);}
+        slots.forEach(({m,time})=>{
+          const card=document.createElement("article");card.className="med-card";dashboard.append(card);
+          const title=document.createElement("h3");title.textContent=time+" — "+medicationName(m);card.append(title);
+          const instructions=document.createElement("p");instructions.textContent=m.dosageInstruction[0].text||"See imported instructions";card.append(instructions);
+          const key=date+"|"+m.id+"|"+time;
+          const button=document.createElement("button");button.textContent=doseEvents.has(key)?"Recorded":"Record simulated dose";button.disabled=doseEvents.has(key);card.append(button);
+          const status=document.createElement("p");card.append(status);
+          if(doseEvents.has(key))status.textContent="Recorded at "+new Date(doseEvents.get(key)).toLocaleString();
+          button.onclick=()=>{doseEvents.set(key,Date.now());button.disabled=true;button.textContent="Recorded";status.textContent="Simulated event recorded at "+new Date(doseEvents.get(key)).toLocaleString()+". Other reminder times unchanged.";};
+        });
+        if(prns.length){const h=document.createElement("h3");h.textContent="As-needed medications";dashboard.append(h);prns.forEach(m=>{const p=document.createElement("p");p.textContent=medicationName(m)+" — "+(m.dosageInstruction[0].text||"See prescription")+" No automatic reminders; PRN dose logging not yet implemented.";dashboard.append(p);});}
+        dashboard.scrollIntoView({block:"start"});
+      }
+      finish.onclick=showSchedule;
       // Prioritize unresolved prescription issues above current medications; collapse history only.
       const historical=m=>["completed","stopped","cancelled"].includes(m.status);
       const duplicateOrder=m=>m.status==="active"&&(groups.get(keyFor(m))||[]).length>1;
@@ -250,7 +277,7 @@
         const d=ds[0], t=d?.timing?.repeat;
         const prn=ds.some(x=>x.asNeededBoolean===true||!!x.asNeededCodeableConcept);
         const simple=!duplicate&&m.status==="active"&&m.intent==="order"&&ds.length===1&&d.asNeededBoolean===false&&t?.frequency===1&&t.periodUnit==="h"&&Number.isFinite(t.period)&&t.period>0&&t.period<=24&&Object.keys(t).every(k=>["frequency","period","periodUnit"].includes(k))&&!d.maxDosePerPeriod&&!d.maxDosePerAdministration&&!d.maxDosePerLifetime&&!d.additionalInstruction?.length&&!d.timing?.code&&!d.timing?.event?.length;
-        node("p",prn?"As needed — no automatic dose reminders.":simple?"Structured interval found — clinician confirmation required.":"Schedule requires review; no automatic interval inferred.");
+        node("p",prn?"As needed — no automatic dose reminders.":simple?"Structured interval imported — choose a fixed reminder time.":"Schedule requires review; no automatic interval inferred.");
         // Record patient review choices locally, separate from the source FHIR order.
         const label=node("label","Medication reconciliation: ");
         const select=document.createElement("select");label.append(select);
@@ -281,33 +308,33 @@
           const feedback=document.createElement("p");feedback.setAttribute("role","status");requestPanel.append(feedback);
           submit.onclick=()=>{if(!message.value.trim()){feedback.textContent="Enter a request first.";return;}feedback.textContent="Demo request prepared — not sent to a clinic. Contact your actual care team through an approved channel.";};
         };
-        const status=node("p","No reminder confirmed.");status.setAttribute("role","status");
-        const history=node("ul","");history.className="history";
-        let confirmed=false,next=null;
-        // Inline reminder setup avoids repeated modal confirmations.
-        const intervalLabel=node("label","");intervalLabel.hidden=!simple;
-        const intervalConsent=document.createElement("input");intervalConsent.type="checkbox";intervalLabel.append(intervalConsent,document.createTextNode(" My clinician permits reminders based on the actual administration time, including after late doses."));
-        const confirmButton=node("button","Save reminder preferences");
-        const taken=node("button","Record simulated dose now");
-        confirmButton.disabled=true;taken.disabled=true;
-        select.disabled=false;
-        select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);confirmed=false;next=null;intervalConsent.checked=false;confirmButton.disabled=true;taken.disabled=true;status.textContent="No reminder confirmed.";});
-        intervalConsent.addEventListener("change",()=>{confirmed=false;taken.disabled=true;confirmButton.disabled=!(simple&&select.value==="Taking"&&intervalConsent.checked);status.textContent="No reminder confirmed.";});
-        // Confirm only supported, clinician-approved interval reminders.
-        confirmButton.addEventListener("click",()=>{
-          if(!simple||select.value!=="Taking"||!intervalConsent.checked)return;
-          confirmed=true;taken.disabled=false;status.textContent="Interval confirmed. Record an actual administration to simulate the next reminder.";
-        });
-        // Record a simulated administration and calculate the next approved interval.
-        taken.addEventListener("click",()=>{
-          if(!confirmed)return;
-          const now=Date.now();
-          if(next&&now<next){status.textContent="An administration was already recorded within the demo interval. No additional event recorded. Check the actual medication record.";return;}
-          // Explicit button action records a synthetic event without a modal dialog.
-          next=now+t.period*3600000;
-          const li=document.createElement("li");li.textContent="Recorded "+new Date(now).toLocaleString();history.append(li);
-          status.textContent="Simulated next reminder: "+new Date(next).toLocaleString();
-        });
+        // Generate fixed reminder times only for supported structured prescriptions.
+        // Never infer a dose or shift the schedule after a recorded administration.
+        select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);});
+        const q=d?.doseAndRate?.[0]?.doseQuantity;
+        const supported=!needsAction(m)&&m.intent==="order"&&ds.length===1&&d.doseAndRate?.length===1&&Number.isFinite(q?.value)&&q.value>0&&!!(q.unit||q.code)&&!!codeText(d.route)&&!d.additionalInstruction?.length&&!d.timing?.event?.length&&!d.timing?.code;
+        if(supported&&prn){plans.set(m,{prn:true});return;}
+        if(!supported||d.asNeededBoolean!==false||!t||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime)return;
+        const allowed=["frequency","period","periodUnit","timeOfDay","dayOfWeek","boundsPeriod","count"];
+        if(Object.keys(t).some(k=>!allowed.includes(k)))return;
+        const validTime=v=>/^([01][0-9]|2[0-3]):[0-5][0-9](:00)?$/.test(v);
+        const imported=(t.timeOfDay||[]).map(v=>String(v));
+        const plan={start:t.boundsPeriod?.start,end:t.boundsPeriod?.end};
+        if((plan.start&&!/^\d{4}-\d{2}-\d{2}$/.test(plan.start))||(plan.end&&!/^\d{4}-\d{2}-\d{2}$/.test(plan.end)))return;
+        if(t.count&&(!plan.start||!plan.end))return;
+        if(t.period===1&&t.periodUnit==="d"&&!t.dayOfWeek?.length&&imported.length===t.frequency&&imported.every(validTime)){
+          plan.times=()=>imported.map(v=>v.slice(0,5));node("p","Reminder times imported: "+plan.times().join(", ")); 
+        }else if(t.period===1&&t.periodUnit==="wk"&&t.frequency===1&&t.dayOfWeek?.length===1&&imported.length===1&&imported.every(validTime)){
+          plan.days=t.dayOfWeek;plan.times=()=>imported.map(v=>v.slice(0,5));node("p","Weekly reminder imported: "+plan.days.join(", ")+" "+plan.times().join(", "));
+        }else if(simple&&Number.isInteger(t.period)&&24%t.period===0){
+          const label=node("label","Starting reminder time (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);
+          plan.times=()=>{if(!validTime(input.value))return [];const [h,min]=input.value.split(":").map(Number);return Array.from({length:24/t.period},(_,i)=>{const n=(h*60+min+i*t.period*60)%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");});};
+        }else if(t.period===1&&t.periodUnit==="d"&&t.frequency===2&&!imported.length&&!t.dayOfWeek?.length){
+          const inputs=[1,2].map(i=>{const label=node("label","Reminder time "+i+" (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);return input;});
+          plan.times=()=>inputs.every(i=>validTime(i.value))&&inputs[0].value!==inputs[1].value?inputs.map(i=>i.value):[];
+        }else return;
+        plans.set(m,plan);
+
       });
     }
 

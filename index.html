@@ -259,10 +259,10 @@
         // These temporary demo entries do not enable unsupported schedules or modify prescriptions.
         if(m.status==="active"&&!duplicate){
           const fields=node("details","");const heading=document.createElement("summary");heading.textContent="Enter confirmed instructions or reminder preferences";fields.append(heading);
-          const note=document.createElement("p");note.textContent="Enter only instructions verified with your clinician or pharmacist. These demo notes do not change the prescription or activate reminders.";fields.append(note);
+          const note=document.createElement("p");note.textContent="Imported instructions remain unchanged. Enter missing information only after verification with your clinician or pharmacist. These demo notes do not activate reminders.";fields.append(note);
           const inputs=[];
           [["Confirmed dosage and units","text"],["Confirmed frequency or instructions","text"],["Preferred reminder time","time"],["Second preferred reminder time (if applicable)","time"]].forEach(([title,type])=>{
-            const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.type=type;label.append(input);fields.append(label);inputs.push(input);
+            const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.type=type;if(type==="text"){const d=ds[0];const q=d?.doseAndRate?.[0]?.doseQuantity;const imported=title==="Confirmed dosage and units"?(q?.value!=null?q.value+" "+(q.unit||q.code||""):""):(d?.text||"");if(imported){input.value=imported;input.readOnly=true;}}label.append(input);fields.append(label);inputs.push(input);
           });
           const saved=document.createElement("p");saved.setAttribute("role","status");
           const save=document.createElement("button");save.type="button";save.textContent="Save demo notes";fields.append(save,saved);
@@ -284,15 +284,18 @@
         const status=node("p","No reminder confirmed.");status.setAttribute("role","status");
         const history=node("ul","");history.className="history";
         let confirmed=false,next=null;
-        const confirmButton=node("button","Confirm demo interval");
-        const taken=node("button","Record actual dose now");
+        // Inline reminder setup avoids repeated modal confirmations.
+        const intervalLabel=node("label","");intervalLabel.hidden=!simple;
+        const intervalConsent=document.createElement("input");intervalConsent.type="checkbox";intervalLabel.append(intervalConsent,document.createTextNode(" My clinician permits reminders based on the actual administration time, including after late doses."));
+        const confirmButton=node("button","Save reminder preferences");
+        const taken=node("button","Record simulated dose now");
         confirmButton.disabled=true;taken.disabled=true;
         select.disabled=false;
-        select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);confirmed=false;next=null;confirmButton.disabled=!(simple&&select.value==="Taking");taken.disabled=true;status.textContent="No reminder confirmed.";});
+        select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);confirmed=false;next=null;intervalConsent.checked=false;confirmButton.disabled=true;taken.disabled=true;status.textContent="No reminder confirmed.";});
+        intervalConsent.addEventListener("change",()=>{confirmed=false;taken.disabled=true;confirmButton.disabled=!(simple&&select.value==="Taking"&&intervalConsent.checked);status.textContent="No reminder confirmed.";});
         // Confirm only supported, clinician-approved interval reminders.
         confirmButton.addEventListener("click",()=>{
-          if(!simple||select.value!=="Taking")return;
-          if(!window.confirm("Synthetic demo only: confirm that the clinician explicitly permits reminders every "+t.period+" hours from actual administration, including after late doses. This does not authorize taking a dose."))return;
+          if(!simple||select.value!=="Taking"||!intervalConsent.checked)return;
           confirmed=true;taken.disabled=false;status.textContent="Interval confirmed. Record an actual administration to simulate the next reminder.";
         });
         // Record a simulated administration and calculate the next approved interval.
@@ -300,7 +303,7 @@
           if(!confirmed)return;
           const now=Date.now();
           if(next&&now<next){status.textContent="An administration was already recorded within the demo interval. No additional event recorded. Check the actual medication record.";return;}
-          if(!window.confirm("Record a simulated administration at the current time? This is not advice to take medication."))return;
+          // Explicit button action records a synthetic event without a modal dialog.
           next=now+t.period*3600000;
           const li=document.createElement("li");li.textContent="Recorded "+new Date(now).toLocaleString();history.append(li);
           status.textContent="Simulated next reminder: "+new Date(next).toLocaleString();

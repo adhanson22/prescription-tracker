@@ -208,6 +208,7 @@
       const dashboard=document.createElement("section");dashboard.id="daily-schedule";dashboard.hidden=true;root.after(dashboard);
       // Calendar state and simulated administration history stay local to this session.
       const prnHistory=new Map();
+      const manualHistory=new Map();
       let selectedDay=new Date(),calendarMode="day";
       const clock=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
       const shift=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
@@ -242,6 +243,7 @@
         const now=Date.now();
         function entries(day){
           const date=dateKey(day),out=[];
+          manualHistory.forEach((history,m)=>history.forEach(at=>{const d=new Date(at);if(dateKey(d)===date)out.push({m,time:clock(d),kind:"manual",at});}));
           confirmed.forEach(m=>{
             const p=plans.get(m);if(!p||needsAction(m))return;
             if(p.prn){
@@ -260,6 +262,28 @@
         const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
         const all=days.map(entries);
         add(dashboard,"h3",calendarMode==="day"?start.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"}):start.toLocaleDateString()+" – "+days[6].toLocaleDateString());
+        // Keep unscheduled medications accessible above the time grid.
+        const unscheduled=confirmed.filter(m=>{const p=plans.get(m);return !p||needsAction(m)||p.prn||!p.times().length;});
+        if(unscheduled.length){
+          const section=add(dashboard,"section","","med-card");
+          add(section,"h3","Medications without scheduled times");
+          unscheduled.forEach(m=>{
+            const p=plans.get(m),card=add(section,"div","","calendar-event");
+            add(card,"strong",medicationName(m));
+            add(card,"p",m.dosageInstruction?.[0]?.text||"Dosage instructions missing — contact your healthcare provider.");
+            if(duplicateOrder(m)){add(card,"p","Potential duplicate — resolve before recording against an order.","issue-warning");return;}
+            if(p?.prn&&p.interval){btn(card,"Record as-needed dose",()=>{document.getElementById("prn-log-"+m.id)?.scrollIntoView({block:"center"});});return;}
+            add(card,"p","Record only a dose already taken. No future dose time is inferred.");
+            const label=add(card,"label","Actual date and time ");const input=add(label,"input");input.type="datetime-local";input.value=dateKey(new Date())+"T"+clock(new Date());
+            const feedback=add(card,"p","");
+            btn(card,"Record dose taken (demo)",()=>{
+              const at=new Date(input.value).getTime(),history=manualHistory.get(m)||[];
+              if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter a valid time that is not in the future.";return;}
+              if(history.includes(at)){feedback.textContent="Already recorded.";return;}
+              manualHistory.set(m,[...history,at]);selectedDay=new Date(at);calendarMode="day";showSchedule();
+            });
+          });
+        }
         const grid=add(dashboard,"div","","calendar-scroll");const table=add(grid,"table","","calendar-table");const head=add(table,"thead");const hr=add(head,"tr");add(hr,"th","Time");
         days.forEach(d=>{const th=add(hr,"th");btn(th,d.toLocaleDateString(undefined,{weekday:"short",month:"numeric",day:"numeric"}),()=>{selectedDay=d;calendarMode="day";showSchedule();});});
         const body=add(table,"tbody");
@@ -267,9 +291,9 @@
           const row=add(body,"tr");add(row,"th",fmt(String(h).padStart(2,"0")+":00"));
           all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>Number(e.time.slice(0,2))===h).forEach(e=>{
             const recorded=e.kind==="scheduled"&&doseEvents.has(e.key);
-            const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||recorded?"taken":"scheduled"));
+            const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||recorded?"taken":"scheduled"));
             add(item,"strong",fmt(e.time)+" · "+medicationName(e.m));
-            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():e.m.dosageInstruction[0].text||"Scheduled reminder");
+            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():e.m.dosageInstruction[0].text||"Scheduled reminder");
             if(calendarMode==="day"&&e.kind==="scheduled"&&!recorded&&dateKey(days[i])===dateKey(new Date())){
               btn(item,"○ Record dose (demo)",()=>{doseEvents.set(e.key,Date.now());showSchedule();});
             }
@@ -287,7 +311,7 @@
           add(card,"p",history.length?"Last recorded: "+new Date(history[history.length-1]).toLocaleString():"No doses recorded. This does not establish that none were taken.");
           add(card,"p","Recorded in rolling 24 hours: "+history.filter(x=>x>now-p.window&&x<=now).length*p.dose+" / "+p.max+" "+p.unit);
           if(earliest!==null)add(card,"p","Earliest possible next dose based on recorded history: "+new Date(earliest).toLocaleString()+". Only if needed.");
-          const label=add(card,"label","Actual dose date and time (demo) ");const input=add(label,"input");input.type="datetime-local";input.value=dateKey(new Date())+"T"+clock(new Date());
+          card.id="prn-log-"+m.id;const label=add(card,"label","Actual dose date and time (demo) ");const input=add(label,"input");input.type="datetime-local";input.value=dateKey(new Date())+"T"+clock(new Date());
           const feedback=add(card,"p","");
           btn(card,"Record simulated PRN dose",()=>{
             const at=new Date(input.value).getTime();

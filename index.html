@@ -35,6 +35,10 @@
 .calendar-nav{display:flex;flex-wrap:wrap;gap:6px}.calendar-nav [aria-pressed=true]{background:#155b76;color:white}.calendar-scroll{overflow-x:auto}.calendar-table{border-collapse:collapse;width:100%;table-layout:auto}.calendar-table th,.calendar-table td{border:1px solid #dbe4e9;padding:6px;vertical-align:top}.calendar-table tbody th{white-space:nowrap;background:#f5f8fa;font-weight:400;font-size:.85rem;width:65px}.calendar-table td{height:34px;min-width:95px}.calendar-event{border-radius:6px;padding:8px;margin:3px 0;font-size:.85rem;overflow-wrap:anywhere}.calendar-event.scheduled{background:#dcecf9}.calendar-event.taken{background:#dcefe4}.calendar-event.eligible{background:#fff2d9}.calendar-event button{font-size:.8rem;margin-top:5px}.calendar-table thead button{padding:4px;font-size:.8rem}
 .calendar-table td{height:20px;padding:3px 6px}.calendar-table tbody th{padding:4px 6px}.calendar-event{padding:6px 8px;border-left:3px solid #799ab5;color:#203b4b}.calendar-event.taken{border-color:#347b59}.calendar-event.eligible{border-color:#b58a39}.calendar-event button{min-height:32px}.notification-settings label{display:block;margin:8px 0}.notification-settings select{max-width:100%}.calendar-progress{font-weight:600}.reminder-banner:not(:empty){padding:10px;border:1px solid #799ab5;border-radius:8px}.calendar-nav h2{flex:1;margin:0}
 #manager>section,#manager>details{border:1px solid #cbdbe4;border-radius:12px;padding:16px;margin:16px 0}#manager form label{margin:10px 0}#manager form input:not([type=checkbox]),#manager form select{display:block;max-width:100%;box-sizing:border-box;padding:7px}#manager .manual-list{list-style:none;padding:0}#manager .manual-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #cbdbe4}#finish-setup{display:block;width:100%;margin:16px 0}#reset-setup{background:transparent;color:#52656c;text-decoration:underline}#manager .calendar-nav{margin-top:12px}
+/* Keep selection controls next to their clickable labels, including on narrow screens. */
+.choice-inline{display:flex!important;align-items:flex-start;gap:9px;margin:10px 0!important;cursor:pointer;line-height:1.45}
+.choice-inline input[type=checkbox],.choice-inline input[type=radio]{display:inline-block!important;position:static!important;opacity:1!important;flex:0 0 auto;width:18px;height:18px;margin:2px 0 0!important}
+.history-choices{display:flex;flex-wrap:wrap;gap:12px 24px}.history-choices .choice-inline{align-items:center;min-height:36px;margin:0!important}
 </style>
 </head>
 <body>
@@ -269,7 +273,7 @@
         const settings=add(dashboard,"fieldset","","notification-settings");settings.hidden=true;
         btn(header,"🔔 Notifications",()=>{settings.hidden=!settings.hidden;});
         add(settings,"legend","Notification preferences");
-        const toggle=(label,key)=>{const l=add(settings,"label",label+" ");const i=add(l,"input");i.type="checkbox";i.checked=prefs[key];i.onchange=()=>{prefs[key]=i.checked;};return i;};
+        const toggle=(label,key)=>{const l=add(settings,"label",label+" ");const i=add(l,"input");i.type="checkbox";l.className="choice-inline";l.prepend(i);i.checked=prefs[key];i.onchange=()=>{prefs[key]=i.checked;};return i;};
         toggle("Enable medication reminders","enabled");
         const browser=toggle("Browser notifications","browser");
         browser.onchange=async()=>{prefs.browser=false;if(browser.checked&&typeof Notification!=="undefined"){try{prefs.browser=await Notification.requestPermission()==="granted";}catch(e){}}browser.checked=prefs.browser;status.textContent=prefs.browser?"Browser permission granted.":"Browser notifications unavailable or disabled.";};
@@ -380,7 +384,7 @@
                 const p=plans.get(e.m),weekly=p?.days?.length===1&&p.times().length===1;
                 const feedback=add(editor,"p","Record what already happened, not a future administration.");
                 let adjust,permission;
-                if(weekly){const l=add(editor,"label","Move future weekly reminders to the actual administration day and time ");adjust=add(l,"input");adjust.type="checkbox";const q=add(editor,"label","My clinician or current prescription permits this change and I have checked the required spacing between doses ");permission=add(q,"input");permission.type="checkbox";}
+                if(weekly){const l=add(editor,"label","Move future weekly reminders to the actual administration day and time ");adjust=add(l,"input");adjust.type="checkbox";l.className="choice-inline";l.prepend(adjust);const q=add(editor,"label","My clinician or current prescription permits this change and I have checked the required spacing between doses ");permission=add(q,"input");permission.type="checkbox";q.className="choice-inline";q.prepend(permission);}
                 btn(editor,"Save recorded dose",()=>{
                   const at=new Date(input.value).getTime();if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter an actual administration time that is not in the future.";return;}
                   if([...doseEvents].some(([k,v])=>k.split("|")[1]===e.m.id&&v===at)){feedback.textContent="This administration is already recorded.";return;}
@@ -439,7 +443,7 @@
       // Local patient-reported schedules are not EHR orders and never modify imported resources.
       const manual=document.createElement("details"),ms=document.createElement("summary");ms.textContent="My added medications";manual.append(ms);root.append(manual);
       const form=document.createElement("form");manual.append(form);
-      function field(title,type="text"){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const i=document.createElement("input");i.type=type;l.append(i);form.append(l);return i;}
+      function field(title,type="text"){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const i=document.createElement("input");i.type=type;if(type==="checkbox"){l.className="choice-inline";l.prepend(i);}else l.append(i);form.append(l);return i;}
       function choice(title,values){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const s=document.createElement("select");values.forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;s.append(o);});l.append(s);form.append(l);return s;}
       const name=field("Medication name"),strength=field("Strength or concentration (optional)"),dose=field("Dose amount (optional)","number"),unit=field("Dose unit, e.g. tablet (optional)"),route=choice("Route (optional)",[["","Select route"],["Oral","Oral"],["Subcutaneous","Subcutaneous injection"],["Intramuscular","Intramuscular injection"],["Topical","Topical"],["Inhalation","Inhalation"],["Other","Other"]]),provider=field("Prescribing provider (optional)"),instructions=field("Current label or clinician instructions (optional)");
       dose.min="0";dose.step="any";
@@ -512,11 +516,11 @@
         if(period?.start||period?.end)node("p","Prescribed treatment period: "+(period.start||"Not recorded")+" to "+(period.end||"Not recorded"));
         if(historical(m)){
           node("p","Stop date not established by this record. Historical instructions are not current dosing advice.");
-          const field=node("fieldset",""),legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";field.append(legend);
+          const field=node("fieldset",""),legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";field.append(legend);const choices=document.createElement("div");choices.className="history-choices";field.append(choices);
           const feedback=node("p","");feedback.className="issue-warning";
           [["Taking","Yes"],["Not taking","No"],["Unsure","Unsure"]].forEach(([value,title])=>{
-            const l=document.createElement("label"),i=document.createElement("input");i.type="radio";i.name="history-"+meds.indexOf(m);l.append(i,document.createTextNode(" "+title+" "));field.append(l);
-            i.onchange=()=>{reviews.set(m,value);feedback.textContent=value==="Not taking"?"Retained in previous prescriptions.":"Medication discrepancy: verify current instructions with your healthcare provider or pharmacist. No reminders will be generated from this historical order.";};
+            const l=document.createElement("label"),i=document.createElement("input");i.type="radio";i.name="history-"+meds.indexOf(m);l.className="choice-inline";l.append(i,document.createTextNode(title));choices.append(l);
+            i.onchange=()=>{reviews.set(m,value);feedback.className=value==="Not taking"?"muted":"issue-warning";feedback.textContent=value==="Not taking"?"Retained in previous prescriptions.":"Medication discrepancy: verify current instructions with your healthcare provider or pharmacist. No reminders will be generated from this historical order.";};
           });
           const contact=node("button","Contact my healthcare provider (demo)");contact.type="button";contact.onclick=()=>{feedback.textContent="Demo clarification request prepared. Nothing sent. Contact your care team through an approved channel.";};
           return;

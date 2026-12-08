@@ -180,8 +180,20 @@
         setupStatus.textContent=pending ? pending+" active records still need a review choice." : "Medication review complete. Continue confirming supported schedules below. Unresolved items remain paused.";
       };
       // Show active orders first and historical prescriptions last.
-      [...meds].sort((a,b)=>Number(b.status==="active")-Number(a.status==="active")).forEach(function(m){
-        const card=document.createElement("article");card.className="med-card";root.append(card);
+      // Separate current prescriptions from historical and uncertain-status records.
+      const historical=m=>["completed","stopped","cancelled"].includes(m.status);
+      const activeRoot=document.createElement("section");
+      const activeHeading=document.createElement("h3");activeHeading.textContent="Active medications";activeRoot.append(activeHeading);root.append(activeRoot);
+      if(!meds.some(m=>m.status==="active")){const p=document.createElement("p");p.textContent="No active prescriptions returned.";activeRoot.append(p);}
+      function collapsedGroup(title,count){
+        const group=document.createElement("details");
+        const heading=document.createElement("summary");heading.textContent=title+" ("+count+")";group.append(heading);root.append(group);group.style.marginTop="1rem";group.hidden=count===0;return group;
+      }
+      const otherRoot=collapsedGroup("Other prescriptions requiring review",meds.filter(m=>m.status!=="active"&&!historical(m)).length);
+      const historyRoot=collapsedGroup("Medication history",meds.filter(historical).length);
+      meds.forEach(function(m){
+        const card=document.createElement("article");card.className="med-card";
+        (m.status==="active"?activeRoot:historical(m)?historyRoot:otherRoot).append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         node("h3",medicationName(m));
         node("p","Record status: "+(m.status||"unknown")+" · Source: FHIR MedicationRequest");
@@ -204,6 +216,10 @@
           if(period?.start||period?.end) node("p","Treatment period: "+(period.start||"Not recorded")+" to "+(period.end||"Not recorded"));
           node("p","Treatment completed according to the imported record.");
           node("p","No active reminders or schedule confirmation required.");
+          return;
+        }
+        if(historical(m)){
+          node("p","Historical prescription — no active reminders or schedule confirmation required.");
           return;
         }
         const d=ds[0], t=d?.timing?.repeat;

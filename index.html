@@ -44,7 +44,7 @@
       <h2>Patient</h2>
       <p id="identity"></p><p id="source" class="muted"></p>
 
-      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><div id="manager"></div></section><details><summary>Original clinical summary</summary><h2>Problems</h2>
+      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish medication review</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details><summary>Original clinical summary</summary><h2>Problems</h2>
       <ul id="problems"></ul>
       <h2>Allergies</h2>
       <ul id="allergies"></ul>
@@ -74,6 +74,7 @@
     var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
     var summary = null;
 
+    // Complete SMART OAuth authorization and retrieve the authorized patient context.
     FHIR.oauth2.ready()
       .then(loadSummary)
       .then(showSummary)
@@ -124,6 +125,7 @@
       });
     }
 
+    // Search FHIR resources for the authorized patient and follow bundle pagination.
     function search(client, type, patientId) {
       return client.request(type + "?patient=" + encodeURIComponent(patientId), {pageLimit:0, flat:true})
         .then(function (bundle) {
@@ -132,6 +134,7 @@
         .catch(function () { if(type === "MedicationRequest") document.getElementById("med-status").textContent = "Medication import failed. Sign in again to retry."; return []; });
     }
 
+    // Display patient demographics and imported clinical resources.
     function showSummary(data) {
       document.getElementById("signed-out").hidden = true;
       document.getElementById("record").hidden = false;
@@ -158,13 +161,36 @@
       const root=document.getElementById("manager");
       root.replaceChildren();
       if(!meds.length){root.textContent="No medications returned. This does not establish that the patient takes none.";return;}
-      meds.forEach(function(m){
+      // Identify matching active orders as potential duplicates, never delete source records.
+      const groups = new Map();
+      const keyFor = m => JSON.stringify([m.medicationCodeableConcept || m.medicationReference || {id:m.id}, m.dosageInstruction || [], m.authoredOn || ""]);
+      meds.filter(m=>m.status==="active").forEach(m=>{
+        const k=keyFor(m); if(!groups.has(k))groups.set(k,[]); groups.get(k).push(m);
+      });
+      const reviews = new Map();
+      const setupStatus=document.getElementById("setup-status");
+      const finish=document.getElementById("finish-setup");
+      setupStatus.textContent="Step 1: Review imported prescriptions. Unresolved items will remain paused.";
+      finish.hidden=false;
+      document.getElementById("reset-setup").onclick=()=>{
+        if(window.confirm("Reset local demo review, schedules and recorded doses? Original FHIR records will not change.")) renderManager(meds);
+      };
+      finish.onclick=()=>{
+        const pending=meds.filter(m=>m.status==="active"&&!reviews.has(m)).length;
+        setupStatus.textContent=pending ? pending+" active records still need a review choice." : "Medication review complete. Continue confirming supported schedules below. Unresolved items remain paused.";
+      };
+      // Show active orders first and historical prescriptions last.
+      [...meds].sort((a,b)=>Number(b.status==="active")-Number(a.status==="active")).forEach(function(m){
         const card=document.createElement("article");card.className="med-card";root.append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         node("h3",medicationName(m));
         node("p","Record status: "+(m.status||"unknown")+" · Source: FHIR MedicationRequest");
         const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
-        if(!ds.length) node("p","No dosageInstruction returned by this server.");
+        // Missing instructions are a safety flag, not a reason to invent a dose.
+        if(!ds.length) node("p","Missing dosage instructions. Verify with your clinician or pharmacist; reminders are paused.");
+        const duplicate=(groups.get(keyFor(m))||[]).length>1&&m.status==="active";
+        if(duplicate) node("p","Potential duplicate order — reminders paused for all matching records until reconciliation is implemented. Original records preserved.");
+        if(m.status!=="active") node("p","Historical or inactive prescription — no active reminders.");
         const raw=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
         ds.forEach(function(d){
           const q=(d.doseAndRate||[])[0]?.doseQuantity;
@@ -174,8 +200,9 @@
         });
         const d=ds[0], t=d?.timing?.repeat;
         const prn=ds.some(x=>x.asNeededBoolean===true||!!x.asNeededCodeableConcept);
-        const simple=m.status==="active"&&m.intent==="order"&&ds.length===1&&d.asNeededBoolean===false&&t?.frequency===1&&t.periodUnit==="h"&&Number.isFinite(t.period)&&t.period>0&&t.period<=24&&Object.keys(t).every(k=>["frequency","period","periodUnit"].includes(k))&&!d.maxDosePerPeriod&&!d.maxDosePerAdministration&&!d.maxDosePerLifetime&&!d.additionalInstruction?.length&&!d.timing?.code&&!d.timing?.event?.length;
+        const simple=!duplicate&&m.status==="active"&&m.intent==="order"&&ds.length===1&&d.asNeededBoolean===false&&t?.frequency===1&&t.periodUnit==="h"&&Number.isFinite(t.period)&&t.period>0&&t.period<=24&&Object.keys(t).every(k=>["frequency","period","periodUnit"].includes(k))&&!d.maxDosePerPeriod&&!d.maxDosePerAdministration&&!d.maxDosePerLifetime&&!d.additionalInstruction?.length&&!d.timing?.code&&!d.timing?.event?.length;
         node("p",prn?"As needed — no automatic dose reminders.":simple?"Structured interval found — clinician confirmation required.":"Schedule requires review; no automatic interval inferred.");
+        // Record patient review choices locally, separate from the source FHIR order.
         const label=node("label","Medication reconciliation: ");
         const select=document.createElement("select");label.append(select);
         ["Not reviewed","Taking","Not taking","Unsure"].forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;select.append(o);});
@@ -185,12 +212,15 @@
         const confirmButton=node("button","Confirm demo interval");
         const taken=node("button","Record actual dose now");
         confirmButton.disabled=true;taken.disabled=true;
-        select.addEventListener("change",()=>{confirmed=false;next=null;confirmButton.disabled=!(simple&&select.value==="Taking");taken.disabled=true;status.textContent="No reminder confirmed.";});
+        select.disabled=m.status!=="active";
+        select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);confirmed=false;next=null;confirmButton.disabled=!(simple&&select.value==="Taking");taken.disabled=true;status.textContent="No reminder confirmed.";});
+        // Confirm only supported, clinician-approved interval reminders.
         confirmButton.addEventListener("click",()=>{
           if(!simple||select.value!=="Taking")return;
           if(!window.confirm("Synthetic demo only: confirm that the clinician explicitly permits reminders every "+t.period+" hours from actual administration, including after late doses. This does not authorize taking a dose."))return;
           confirmed=true;taken.disabled=false;status.textContent="Interval confirmed. Record an actual administration to simulate the next reminder.";
         });
+        // Record a simulated administration and calculate the next approved interval.
         taken.addEventListener("click",()=>{
           if(!confirmed)return;
           const now=Date.now();
@@ -266,6 +296,7 @@
       status.textContent = "Scan this code, or copy the link.";
     }
 
+    // Render the SMART Health Link as a scannable QR code.
     function drawQr(text) {
       var holder = document.getElementById("qr");
       holder.style.display = "block";
@@ -278,6 +309,7 @@
       });
     }
 
+    // Assemble the imported clinical resources into a FHIR document bundle for sharing.
     function ipsBundle(data) {
       var patient = data.patient;
       var entries = [entry(patient)];
@@ -340,6 +372,7 @@
       return (coding && (coding.display || coding.code)) || "";
     }
 
+    // Resolve the medication display name without guessing missing clinical information.
     function medicationName(resource) {
       return codeText(resource.medicationCodeableConcept)
         || (resource.medicationReference && resource.medicationReference.display)

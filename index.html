@@ -299,20 +299,6 @@
         });
         const reminderFields=document.createElement("div");reminderFields.hidden=true;
         select.addEventListener("change",()=>{reminderFields.hidden=select.value!=="Taking";});
-        // Capture clinician-confirmed information and reminder preferences separately from FHIR.
-        // These temporary demo entries do not enable unsupported schedules or modify prescriptions.
-        if(m.status==="active"&&!duplicate){
-          const fields=node("details","");const heading=document.createElement("summary");heading.textContent="Enter confirmed instructions or reminder preferences";fields.append(heading);
-          const note=document.createElement("p");note.textContent="Imported instructions remain unchanged. Enter missing information only after verification with your clinician or pharmacist. These demo notes do not activate reminders.";fields.append(note);
-          const inputs=[];
-          [["Confirmed dosage and units","text"],["Confirmed frequency or instructions","text"],["Preferred reminder time","time"],["Second preferred reminder time (if applicable)","time"]].forEach(([title,type])=>{
-            const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.type=type;if(type==="text"){const d=ds[0];const q=d?.doseAndRate?.[0]?.doseQuantity;const imported=title==="Confirmed dosage and units"?(q?.value!=null?q.value+" "+(q.unit||q.code||""):""):(d?.text||"");if(imported){input.value=imported;input.readOnly=true;}}label.append(input);fields.append(label);inputs.push(input);
-          });
-          const saved=document.createElement("p");saved.setAttribute("role","status");
-          const save=document.createElement("button");save.type="button";save.textContent="Save demo notes";fields.append(save,saved);
-          save.onclick=()=>{saved.textContent=inputs.some(i=>i.value.trim())?"Demo notes recorded for this session. No reminder activated by these entries.":"Enter confirmed information first.";};
-          inputs.forEach(i=>i.addEventListener("input",()=>{saved.textContent="Unsaved demo notes";}));
-        }
         // Simulate a patient clarification request without sending data to a real clinic.
         const clarification=node("button","Request medication clarification (demo)");
         clarification.type="button";
@@ -332,10 +318,15 @@
         function reminderNode(tag,text){const n=document.createElement(tag);n.textContent=text;reminderFields.append(n);return n;}
         const q=d?.doseAndRate?.[0]?.doseQuantity;
         const supported=!needsAction(m)&&m.intent==="order"&&ds.length===1&&d.doseAndRate?.length===1&&Number.isFinite(q?.value)&&q.value>0&&!!(q.unit||q.code)&&!!codeText(d.route)&&!d.additionalInstruction?.length&&!d.timing?.event?.length&&!d.timing?.code;
-        if(supported&&prn){plans.set(m,{prn:true});return;}
+        if(supported&&prn){plans.set(m,{prn:true});reminderNode("p","No scheduled dose times. Follow the original as-needed instructions and prescribed limits.");return;}
         if(!supported||d.asNeededBoolean!==false||!t||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime)return;
         const allowed=["frequency","period","periodUnit","timeOfDay","dayOfWeek","boundsPeriod","count"];
-        if(Object.keys(t).some(k=>!allowed.includes(k)))return;
+        if(Object.keys(t).some(k=>!allowed.includes(k))){reminderNode("p","Additional timing restrictions require clarification; automatic scheduling is paused.").className="issue-warning";return;}
+        // Conservative demo check for explicit numeric interval conflicts in written instructions.
+        const written=(d.text||"")+" "+(d.patientInstruction||"");
+        const intervalMatch=written.match(/every\s+(\d+)\s*hours?\b/i);
+        if(intervalMatch&&(t.periodUnit!=="h"||t.frequency!==1||Number(intervalMatch[1])!==t.period)){reminderNode("p","Written and structured intervals differ. Request clarification.").className="issue-warning";return;}
+        if(/\b(with meals|before meals|after meals|at bedtime|while awake|taper)\b/i.test(written)){reminderNode("p","Special timing instructions require review; automatic scheduling is paused.").className="issue-warning";return;}
         const validTime=v=>/^([01][0-9]|2[0-3]):[0-5][0-9](:00)?$/.test(v);
         const imported=(t.timeOfDay||[]).map(v=>String(v));
         const plan={start:t.boundsPeriod?.start,end:t.boundsPeriod?.end};
@@ -346,12 +337,16 @@
         }else if(t.period===1&&t.periodUnit==="wk"&&t.frequency===1&&t.dayOfWeek?.length===1&&imported.length===1&&imported.every(validTime)){
           plan.days=t.dayOfWeek;plan.times=()=>imported.map(v=>v.slice(0,5));reminderNode("p","Weekly reminder imported: "+plan.days.join(", ")+" "+plan.times().join(", "));
         }else if(simple&&Number.isInteger(t.period)&&24%t.period===0){
-          const label=reminderNode("label","Starting reminder time (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);
+          const label=reminderNode("label","First scheduled dose time (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);
           plan.times=()=>{if(!validTime(input.value))return [];const [h,min]=input.value.split(":").map(Number);return Array.from({length:24/t.period},(_,i)=>{const n=(h*60+min+i*t.period*60)%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");});};
         }else if(t.period===1&&t.periodUnit==="d"&&t.frequency===2&&!imported.length&&!t.dayOfWeek?.length){
           const inputs=[1,2].map(i=>{const label=reminderNode("label","Reminder time "+i+" (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);return input;});
           plan.times=()=>inputs.every(i=>validTime(i.value))&&inputs[0].value!==inputs[1].value?inputs.map(i=>i.value):[];
         }else return;
+        // Preview the same fixed reminder times used by the dashboard.
+        const preview=reminderNode("p","");preview.setAttribute("role","status");
+        function updatePreview(){const times=plan.times();preview.textContent=times.length?"Planned reminders: "+times.join(", ")+(plan.days?" ("+plan.days.join(", ")+")":""):"Enter all required reminder times.";}
+        reminderFields.addEventListener("input",updatePreview);updatePreview();
         plans.set(m,plan);
 
       });

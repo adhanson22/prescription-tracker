@@ -176,33 +176,37 @@
         if(window.confirm("Reset local demo review, schedules and recorded doses? Original FHIR records will not change.")) renderManager(meds);
       };
       finish.onclick=()=>{
-        const pending=meds.filter(m=>m.status==="active"&&!reviews.has(m)).length;
-        setupStatus.textContent=pending ? pending+" active records still need a review choice." : "Medication review complete. Continue confirming supported schedules below. Unresolved items remain paused.";
+        const pending=meds.filter(m=>!["completed","stopped","cancelled"].includes(m.status)&&!reviews.has(m)).length;
+        setupStatus.textContent=pending ? pending+" records still need a review choice." : "Review choices recorded. Action required items remain unresolved and reminders paused. Continue confirming supported schedules below.";
       };
-      // Show active orders first and historical prescriptions last.
-      // Separate current prescriptions from historical and uncertain-status records.
+      // Prioritize unresolved prescription issues above current medications; collapse history only.
       const historical=m=>["completed","stopped","cancelled"].includes(m.status);
-      const activeRoot=document.createElement("section");
-      const activeHeading=document.createElement("h3");activeHeading.textContent="Active medications";activeRoot.append(activeHeading);root.append(activeRoot);
-      if(!meds.some(m=>m.status==="active")){const p=document.createElement("p");p.textContent="No active prescriptions returned.";activeRoot.append(p);}
-      function collapsedGroup(title,count){
-        const group=document.createElement("details");
-        const heading=document.createElement("summary");heading.textContent=title+" ("+count+")";group.append(heading);root.append(group);group.style.marginTop="1rem";group.hidden=count===0;return group;
+      const duplicateOrder=m=>m.status==="active"&&(groups.get(keyFor(m))||[]).length>1;
+      const needsAction=m=>!historical(m)&&(m.status!=="active"||duplicateOrder(m)||!Array.isArray(m.dosageInstruction)||!m.dosageInstruction.length);
+      function visibleGroup(title,count){
+        const group=document.createElement("section");
+        const heading=document.createElement("h3");heading.textContent=title+" ("+count+")";group.append(heading);root.append(group);return group;
       }
-      const otherRoot=collapsedGroup("Other prescriptions requiring review",meds.filter(m=>m.status!=="active"&&!historical(m)).length);
-      const historyRoot=collapsedGroup("Medication history",meds.filter(historical).length);
+      const actionRoot=visibleGroup("Action required",meds.filter(needsAction).length);
+      actionRoot.hidden=!meds.some(needsAction);
+      const guidance=document.createElement("p");guidance.textContent="Clarify these records with your physician or pharmacist. Automatic reminders are paused; this does not mean you should stop or change prescribed treatment.";actionRoot.append(guidance);
+      const current=m=>m.status==="active"&&!needsAction(m);
+      const activeRoot=visibleGroup("Current medications",meds.filter(current).length);
+      if(!meds.some(current)){const p=document.createElement("p");p.textContent="No current prescriptions without flagged issues returned.";activeRoot.append(p);}
+      const historyRoot=document.createElement("details");
+      const historyHeading=document.createElement("summary");historyHeading.textContent="Medication history ("+meds.filter(historical).length+")";historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.style.marginTop="1rem";historyRoot.hidden=!meds.some(historical);
       meds.forEach(function(m){
         const card=document.createElement("article");card.className="med-card";
-        (m.status==="active"?activeRoot:historical(m)?historyRoot:otherRoot).append(card);
+        (historical(m)?historyRoot:needsAction(m)?actionRoot:activeRoot).append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         node("h3",medicationName(m));
         node("p","Record status: "+(m.status||"unknown")+" · Source: FHIR MedicationRequest");
         const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
         // Missing instructions are a safety flag, not a reason to invent a dose.
-        if(!ds.length) node("p","Missing dosage instructions. Verify with your clinician or pharmacist; reminders are paused.");
+        if(!ds.length&&!historical(m)) node("p","Missing dosage instructions. Verify with your clinician or pharmacist; reminders are paused.");
         const duplicate=(groups.get(keyFor(m))||[]).length>1&&m.status==="active";
         if(duplicate) node("p","Potential duplicate order — reminders paused for all matching records until reconciliation is implemented. Original records preserved.");
-        if(m.status!=="active") node("p","Historical or inactive prescription — no active reminders.");
+        if(!historical(m)&&m.status!=="active") node("p","Prescription status requires clarification. Contact your physician or pharmacist to verify whether this medication is current. Automatic reminders are paused.");
         const raw=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
         ds.forEach(function(d){
           const q=(d.doseAndRate||[])[0]?.doseQuantity;
@@ -236,7 +240,7 @@
         const confirmButton=node("button","Confirm demo interval");
         const taken=node("button","Record actual dose now");
         confirmButton.disabled=true;taken.disabled=true;
-        select.disabled=m.status!=="active";
+        select.disabled=false;
         select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);confirmed=false;next=null;confirmButton.disabled=!(simple&&select.value==="Taking");taken.disabled=true;status.textContent="No reminder confirmed.";});
         // Confirm only supported, clinician-approved interval reminders.
         confirmButton.addEventListener("click",()=>{

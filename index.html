@@ -198,6 +198,14 @@
           node("p",d.text||"Original text not recorded");
           node("p","Structured: "+[q?.value!=null? q.value+" "+(q.unit||q.code||""):"Dose not recorded",codeText(d.route)||"Route not recorded",t?.frequency&&t?.period? t.frequency+" per "+t.period+" "+(t.periodUnit||""):"Timing not fully structured"].join(" · "));
         });
+        // Completed prescriptions remain visible in history without active scheduling controls.
+        if(m.status==="completed"){
+          const period=ds[0]?.timing?.repeat?.boundsPeriod;
+          if(period?.start||period?.end) node("p","Treatment period: "+(period.start||"Not recorded")+" to "+(period.end||"Not recorded"));
+          node("p","Treatment completed according to the imported record.");
+          node("p","No active reminders or schedule confirmation required.");
+          return;
+        }
         const d=ds[0], t=d?.timing?.repeat;
         const prn=ds.some(x=>x.asNeededBoolean===true||!!x.asNeededCodeableConcept);
         const simple=!duplicate&&m.status==="active"&&m.intent==="order"&&ds.length===1&&d.asNeededBoolean===false&&t?.frequency===1&&t.periodUnit==="h"&&Number.isFinite(t.period)&&t.period>0&&t.period<=24&&Object.keys(t).every(k=>["frequency","period","periodUnit"].includes(k))&&!d.maxDosePerPeriod&&!d.maxDosePerAdministration&&!d.maxDosePerLifetime&&!d.additionalInstruction?.length&&!d.timing?.code&&!d.timing?.event?.length;

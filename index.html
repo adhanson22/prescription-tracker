@@ -27,6 +27,14 @@
       <p>Sign in as the patient. This app builds an International Patient Summary from your sandbox record, then a SMART Health Link you can scan.</p>
       <ul>
         <li><a href="./launch.html">Connect SMART Health IT sandbox</a></li>
+        <li>
+          <form action="./launch.html" method="get">
+            <label for="custom-iss">Connect custom SMART sandbox patient</label><br>
+            <input id="custom-iss" name="iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL" style="width: min(100%, 36rem)">
+            <button type="submit">Connect</button>
+          </form>
+          <small>Choose a synthetic patient in the SMART Launcher using Patient Standalone Launch and R4, then paste its Server's FHIR Base URL.</small>
+        </li>
         <li><a href="./launch.html?source=epic">Connect Epic MyChart sandbox</a></li>
         <li><a href="./health.html">Health check</a></li>
       </ul>

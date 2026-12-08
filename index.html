@@ -34,6 +34,7 @@
 .daily-progress{width:100%;height:14px;accent-color:#21877e}.secondary-action{background:white;color:#155b76;border:1px solid #155b76}
 .calendar-nav{display:flex;flex-wrap:wrap;gap:6px}.calendar-nav [aria-pressed=true]{background:#155b76;color:white}.calendar-scroll{overflow-x:auto}.calendar-table{border-collapse:collapse;width:100%;table-layout:auto}.calendar-table th,.calendar-table td{border:1px solid #dbe4e9;padding:6px;vertical-align:top}.calendar-table tbody th{white-space:nowrap;background:#f5f8fa;font-weight:400;font-size:.85rem;width:65px}.calendar-table td{height:34px;min-width:95px}.calendar-event{border-radius:6px;padding:8px;margin:3px 0;font-size:.85rem;overflow-wrap:anywhere}.calendar-event.scheduled{background:#dcecf9}.calendar-event.taken{background:#dcefe4}.calendar-event.eligible{background:#fff2d9}.calendar-event button{font-size:.8rem;margin-top:5px}.calendar-table thead button{padding:4px;font-size:.8rem}
 .calendar-table td{height:20px;padding:3px 6px}.calendar-table tbody th{padding:4px 6px}.calendar-event{padding:6px 8px;border-left:3px solid #799ab5;color:#203b4b}.calendar-event.taken{border-color:#347b59}.calendar-event.eligible{border-color:#b58a39}.calendar-event button{min-height:32px}.notification-settings label{display:block;margin:8px 0}.notification-settings select{max-width:100%}.calendar-progress{font-weight:600}.reminder-banner:not(:empty){padding:10px;border:1px solid #799ab5;border-radius:8px}.calendar-nav h2{flex:1;margin:0}
+#manager>section,#manager>details{border:1px solid #cbdbe4;border-radius:12px;padding:16px;margin:16px 0}#manager form label{margin:10px 0}#manager form input:not([type=checkbox]),#manager form select{display:block;max-width:100%;box-sizing:border-box;padding:7px}#manager .manual-list{list-style:none;padding:0}#manager .manual-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #cbdbe4}#finish-setup{display:block;width:100%;margin:16px 0}#reset-setup{background:transparent;color:#52656c;text-decoration:underline}#manager .calendar-nav{margin-top:12px}
 </style>
 </head>
 <body>
@@ -198,6 +199,7 @@
       const reported=[];
       const plans = new Map();
       const doseEvents = new Map();
+      const weeklyChanges=new Map();
       document.getElementById("daily-schedule")?.remove();
       root.hidden=false;
       const setupStatus=document.getElementById("setup-status");
@@ -304,8 +306,8 @@
               return;
             }
             if(p.start&&date<p.start||p.end&&date>p.end)return;
-            if(p.days&&!p.days.includes(["sun","mon","tue","wed","thu","fri","sat"][day.getDay()]))return;
-            p.times().filter(time=>!p.anchor||date>p.anchor.date||date===p.anchor.date&&time>=p.anchor.time).forEach(time=>out.push({m,time,kind:"scheduled",key:date+"|"+m.id+"|"+time}));
+            const change=weeklyChanges.get(m);if(change&&date>=change.from){if(date<change.start||day.getDay()!==change.day)return;}else if(p.days&&!p.days.includes(["sun","mon","tue","wed","thu","fri","sat"][day.getDay()]))return;
+            (change&&date>=change.from?[change.time]:p.times()).filter(time=>!p.anchor||date>p.anchor.date||date===p.anchor.date&&time>=p.anchor.time).forEach(time=>out.push({m,time,kind:"scheduled",key:date+"|"+m.id+"|"+time}));
           });
           return out.sort((a,b)=>a.time.localeCompare(b.time));
         }
@@ -361,15 +363,30 @@
                   const at=new Date(input.value).getTime();
                   if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter a valid time that is not in the future.";return;}
                   if(isList){const history=map.get(e.m)||[];if(history.some(x=>x!==old&&x===at)){feedback.textContent="A dose is already recorded at this time.";return;}map.set(e.m,history.map(x=>x===old?at:x).sort((a,b)=>a-b));}
-                  else map.set(e.key,at);
+                  else {map.set(e.key,at);if(weeklyChanges.get(e.m)?.key===e.key)weeklyChanges.delete(e.m);}
                   selectedDay=new Date(at);showSchedule();
                 });
-                btn(editor,"Undo recorded dose",()=>{if(!window.confirm("Remove this accidental demo administration record?"))return;if(isList)map.set(e.m,(map.get(e.m)||[]).filter(x=>x!==old));else map.delete(e.key);showSchedule();});
+                btn(editor,"Undo recorded dose",()=>{if(!window.confirm("Remove this accidental demo administration record?"))return;if(isList)map.set(e.m,(map.get(e.m)||[]).filter(x=>x!==old));else {map.delete(e.key);if(weeklyChanges.get(e.m)?.key===e.key)weeklyChanges.delete(e.m);}showSchedule();});
                 btn(editor,"Cancel",()=>editor.remove());
               });
             }
-            if(calendarMode==="day"&&e.kind==="scheduled"&&!recorded&&dateKey(days[i])===dateKey(new Date())){
-              btn(item,"○ Record dose",()=>{doseEvents.set(e.key,Date.now());showSchedule();});
+            if(e.kind==="scheduled"&&!recorded){
+              btn(item,"Record dose taken",()=>{
+                if(item.querySelector(".dose-editor"))return;
+                const editor=add(item,"div","","dose-editor"),label=add(editor,"label","Actual date and time ");const input=add(label,"input");input.type="datetime-local";input.value=dateKey(new Date())+"T"+clock(new Date());
+                const p=plans.get(e.m),weekly=p?.days?.length===1&&p.times().length===1;
+                const feedback=add(editor,"p","Record what already happened, not a future administration.");
+                let adjust,permission;
+                if(weekly){const l=add(editor,"label","Move future weekly reminders to the actual administration day and time ");adjust=add(l,"input");adjust.type="checkbox";const q=add(editor,"label","My clinician or current prescription permits this change and I have checked the required spacing between doses ");permission=add(q,"input");permission.type="checkbox";}
+                btn(editor,"Save recorded dose",()=>{
+                  const at=new Date(input.value).getTime();if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter an actual administration time that is not in the future.";return;}
+                  if([...doseEvents].some(([k,v])=>k.split("|")[1]===e.m.id&&v===at)){feedback.textContent="This administration is already recorded.";return;}
+                  if(adjust?.checked&&!permission.checked){feedback.textContent="Confirm that your current instructions permit changing the weekly schedule.";return;}
+                  if(adjust?.checked){if(weeklyChanges.has(e.m)){feedback.textContent="This demo supports one weekly schedule change per medication. Undo the previous change before changing again.";return;}const actual=new Date(at),next=shift(actual,7);if(dateKey(next)<=dateKey(days[i])){feedback.textContent="This dose is too far from the selected scheduled occurrence for this demo. Select the correct occurrence.";return;}weeklyChanges.set(e.m,{key:e.key,from:dateKey(days[i]),start:dateKey(next),day:actual.getDay(),time:clock(actual)});}
+                  doseEvents.set(e.key,at);selectedDay=new Date(at);calendarMode="day";showSchedule();
+                });
+                btn(editor,"Cancel",()=>editor.remove());
+              });
             }
           });});
         }
@@ -415,9 +432,9 @@
       const activeRoot=visibleGroup("Current medications",meds.filter(current).length);
       if(!meds.some(current)){const p=document.createElement("p");p.textContent="No current prescriptions without flagged issues returned.";activeRoot.append(p);}
       const historyRoot=document.createElement("details");
-      const historyHeading=document.createElement("summary");historyHeading.textContent="Previous prescriptions — review if still taking ("+meds.filter(historical).length+")";historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.style.marginTop="1rem";historyRoot.hidden=!meds.some(historical);historyRoot.open=meds.some(historical);
+      const historyHeading=document.createElement("summary");historyHeading.textContent="Previous prescriptions — review if still taking ("+meds.filter(historical).length+")";historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.style.marginTop="1rem";historyRoot.hidden=false;historyRoot.open=true;if(!meds.some(historical)){const p=document.createElement("p");p.textContent="No previous prescriptions returned by this connection.";historyRoot.append(p);}
       // Local patient-reported schedules are not EHR orders and never modify imported resources.
-      const manual=document.createElement("details"),ms=document.createElement("summary");ms.textContent="Add a medication not in my records";manual.append(ms);root.append(manual);
+      const manual=document.createElement("details"),ms=document.createElement("summary");ms.textContent="My added medications";manual.append(ms);root.append(manual);
       const form=document.createElement("form");manual.append(form);
       function field(title,type="text"){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const i=document.createElement("input");i.type=type;l.append(i);form.append(l);return i;}
       function choice(title,values){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const s=document.createElement("select");values.forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;s.append(o);});l.append(s);form.append(l);return s;}
@@ -431,11 +448,11 @@
       const confirm=field("I checked the current instructions and reminder schedule against my label or clinician instructions","checkbox");
       const save=document.createElement("button");save.type="submit";save.textContent="Add to my medication calendar";form.append(save);
       const feedback=document.createElement("p");feedback.setAttribute("role","status");form.append(feedback);
-      const list=document.createElement("ul");manual.append(list);
+      const list=document.createElement("ul");list.className="manual-list";manual.insertBefore(list,form);
       const nextActions=document.createElement("div");nextActions.className="calendar-nav";nextActions.hidden=true;manual.append(nextActions);
       const another=document.createElement("button");another.type="button";another.textContent="+ Add another medication";nextActions.append(another);
       another.onclick=()=>{form.hidden=false;nextActions.hidden=true;feedback.textContent="";name.focus();};
-      const finishManual=document.createElement("button");finishManual.type="button";finishManual.textContent="Finish and view my calendar";nextActions.append(finishManual);finishManual.onclick=()=>showSchedule();
+      finish.textContent="View my medication calendar";
 
       function visibility(){const f=freq.value;weekday.parentElement.hidden=f!=="weekly";interval.parentElement.hidden=f!=="interval";t1.parentElement.hidden=f==="manual";t2.parentElement.hidden=!["twice","three"].includes(f);t3.parentElement.hidden=f!=="three";start.parentElement.hidden=end.parentElement.hidden=f==="manual";confirm.checked=false;}
       freq.onchange=visibility;visibility();form.addEventListener("input",e=>{if(e.target!==confirm)confirm.checked=false;});
@@ -453,7 +470,7 @@
         const p=f==="manual"?{prn:true}:{times:()=>times.slice().sort(),start:start.value,end:end.value||undefined,...(f==="weekly"?{days:[weekday.value]}:{}),...(f==="interval"?{anchor:{date:start.value,time:t1.value}}:{})};
         reported.push(m);plans.set(m,p);reviews.set(m,"Taking");
         const li=document.createElement("li");li.textContent=medicationName(m)+" — "+(dose.value?n+" "+unit.value:"Dose not recorded")+" · "+(f==="manual"?"Record as taken":times.join(", "))+" · Patient reported";
-        const remove=document.createElement("button");remove.type="button";remove.textContent="Remove schedule";remove.onclick=()=>{if(!window.confirm("Remove this patient-reported demo schedule?"))return;reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);li.remove();};li.append(remove);list.append(li);
+        const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.className="secondary-action";remove.onclick=()=>{if(!window.confirm("Remove this patient-reported demo schedule?"))return;reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);li.remove();};li.append(remove);list.append(li);
         form.reset();start.value=dateKey(new Date());visibility();form.hidden=true;nextActions.hidden=false;another.focus();
       };
       // Display one warning per matching group while preserving both source prescriptions.

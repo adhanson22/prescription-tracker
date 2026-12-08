@@ -216,7 +216,8 @@
         if(!ds.length&&!historical(m)) node("p","Missing dosage instructions. Verify with your clinician or pharmacist; reminders are paused.").className="issue-warning";
         const duplicate=(groups.get(keyFor(m))||[]).length>1&&m.status==="active";
         if(duplicate) node("p","Source prescription ID: "+m.id);
-        if(!historical(m)&&m.status!=="active") node("p","Prescription status requires clarification. Contact your physician or pharmacist to verify whether this medication is current. Automatic reminders are paused.").className="issue-warning";=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
+        if(!historical(m)&&m.status!=="active") node("p","Prescription status requires clarification. Contact your physician or pharmacist to verify whether this medication is current. Automatic reminders are paused.").className="issue-warning";
+        const raw=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
         ds.forEach(function(d){
           const q=(d.doseAndRate||[])[0]?.doseQuantity;
           const t=d.timing?.repeat;

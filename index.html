@@ -45,15 +45,15 @@
       <h2>Patient</h2>
       <p id="identity"></p><p id="source" class="muted"></p>
 
-      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish medication review</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details><summary>Original clinical summary</summary><h2>Problems</h2>
+      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish medication review</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details><summary>My health information</summary><h2>Health conditions</h2>
       <ul id="problems"></ul>
-      <h2>Allergies</h2>
+      <h2>Allergies and intolerances</h2>
       <ul id="allergies"></ul>
-      <h2>Medications</h2>
+      <h2>Prescription records</h2>
       <ul id="medications"></ul>
-      <h2>Immunizations</h2>
+      <h2>Vaccinations</h2>
       <ul id="immunizations"></ul>
-      <h2>Results</h2>
+      <h2>Vital signs and test results</h2>
       <ul id="results"></ul></details>
 
       <section>
@@ -161,6 +161,7 @@
     function renderManager(meds) {
       const root=document.getElementById("manager");
       root.replaceChildren();
+      document.getElementById("review-summary")?.remove();
       if(!meds.length){root.textContent="No medications returned. This does not establish that the patient takes none.";return;}
       // Identify matching active orders as potential duplicates, never delete source records.
       const groups = new Map();
@@ -176,9 +177,19 @@
       document.getElementById("reset-setup").onclick=()=>{
         if(window.confirm("Reset local demo review, schedules and recorded doses? Original FHIR records will not change.")) renderManager(meds);
       };
+      // Display a review summary next to the Finish button, including unresolved issues.
+      const reviewSummary=document.createElement("section");
+      reviewSummary.id="review-summary";reviewSummary.setAttribute("role","status");reviewSummary.hidden=true;finish.after(reviewSummary);
       finish.onclick=()=>{
-        const pending=meds.filter(m=>!["completed","stopped","cancelled"].includes(m.status)&&!reviews.has(m)).length;
-        setupStatus.textContent=pending ? pending+" records still need a review choice." : "Review choices recorded. Action required items remain unresolved and reminders paused. Continue confirming supported schedules below.";
+        const relevant=meds.filter(m=>!["completed","stopped","cancelled"].includes(m.status));
+        reviewSummary.replaceChildren();reviewSummary.hidden=false;
+        const heading=document.createElement("h3");heading.textContent="Medication review summary";reviewSummary.append(heading);
+        ["Taking","Not taking","Unsure","Not reviewed"].forEach(choice=>{
+          const p=document.createElement("p");p.textContent=choice+": "+relevant.filter(m=>(reviews.get(m)||"Not reviewed")===choice).length;reviewSummary.append(p);
+        });
+        const p=document.createElement("p");p.textContent="Records requiring clarification: "+relevant.filter(m=>needsAction(m)||["Unsure","Not taking"].includes(reviews.get(m))).length+". Unresolved reminders remain paused. Review choices do not change your prescriptions.";reviewSummary.append(p);
+        const next=document.createElement("p");next.textContent="Next: confirm supported schedules for verified medications above. Full schedule setup is not yet implemented.";reviewSummary.append(next);
+        reviewSummary.scrollIntoView({block:"nearest"});
       };
       // Prioritize unresolved prescription issues above current medications; collapse history only.
       const historical=m=>["completed","stopped","cancelled"].includes(m.status);
@@ -258,6 +269,18 @@
           save.onclick=()=>{saved.textContent=inputs.some(i=>i.value.trim())?"Demo notes recorded for this session. No reminder activated by these entries.":"Enter confirmed information first.";};
           inputs.forEach(i=>i.addEventListener("input",()=>{saved.textContent="Unsaved demo notes";}));
         }
+        // Simulate a patient clarification request without sending data to a real clinic.
+        const clarification=node("button","Request medication clarification (demo)");
+        clarification.type="button";
+        const requestPanel=node("div","");requestPanel.hidden=true;
+        clarification.onclick=()=>{
+          requestPanel.hidden=false;requestPanel.replaceChildren();
+          const explanation=document.createElement("p");explanation.textContent="Demo only: prepare a request for your care team. No clinic will receive this message.";requestPanel.append(explanation);
+          const message=document.createElement("textarea");message.setAttribute("aria-label","Clarification request");message.value="Please review my prescription for "+medicationName(m)+". "+(!ds.length?"The dosage instructions are missing. ":duplicate?"There are potentially duplicate prescriptions. ":"I need clarification about my medication instructions or status. ")+"Please confirm the correct information and contact me.";requestPanel.append(message);
+          const submit=document.createElement("button");submit.type="button";submit.textContent="Simulate request";requestPanel.append(submit);
+          const feedback=document.createElement("p");feedback.setAttribute("role","status");requestPanel.append(feedback);
+          submit.onclick=()=>{if(!message.value.trim()){feedback.textContent="Enter a request first.";return;}feedback.textContent="Demo request prepared — not sent to a clinic. Contact your actual care team through an approved channel.";};
+        };
         const status=node("p","No reminder confirmed.");status.setAttribute("role","status");
         const history=node("ul","");history.className="history";
         let confirmed=false,next=null;

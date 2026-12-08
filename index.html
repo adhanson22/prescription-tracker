@@ -432,6 +432,11 @@
       const save=document.createElement("button");save.type="submit";save.textContent="Add to my medication calendar";form.append(save);
       const feedback=document.createElement("p");feedback.setAttribute("role","status");form.append(feedback);
       const list=document.createElement("ul");manual.append(list);
+      const nextActions=document.createElement("div");nextActions.className="calendar-nav";nextActions.hidden=true;manual.append(nextActions);
+      const another=document.createElement("button");another.type="button";another.textContent="+ Add another medication";nextActions.append(another);
+      another.onclick=()=>{form.hidden=false;nextActions.hidden=true;feedback.textContent="";name.focus();};
+      const finishManual=document.createElement("button");finishManual.type="button";finishManual.textContent="Finish and view my calendar";nextActions.append(finishManual);finishManual.onclick=()=>showSchedule();
+
       function visibility(){const f=freq.value;weekday.parentElement.hidden=f!=="weekly";interval.parentElement.hidden=f!=="interval";t1.parentElement.hidden=f==="manual";t2.parentElement.hidden=!["twice","three"].includes(f);t3.parentElement.hidden=f!=="three";start.parentElement.hidden=end.parentElement.hidden=f==="manual";confirm.checked=false;}
       freq.onchange=visibility;visibility();form.addEventListener("input",e=>{if(e.target!==confirm)confirm.checked=false;});
       form.onsubmit=e=>{
@@ -447,7 +452,7 @@
         reported.push(m);plans.set(m,p);reviews.set(m,"Taking");
         const li=document.createElement("li");li.textContent=medicationName(m)+" — "+n+" "+unit.value+" · "+(f==="manual"?"Record as taken":times.join(", "))+" · Patient reported";
         const remove=document.createElement("button");remove.type="button";remove.textContent="Remove schedule";remove.onclick=()=>{if(!window.confirm("Remove this patient-reported demo schedule?"))return;reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);li.remove();};li.append(remove);list.append(li);
-        form.reset();start.value=dateKey(new Date());visibility();feedback.textContent="Added to calendar. Notification preferences apply while the calendar is open.";
+        form.reset();start.value=dateKey(new Date());visibility();form.hidden=true;nextActions.hidden=false;another.focus();
       };
       // Display one warning per matching group while preserving both source prescriptions.
       const duplicatePanels=new Map();

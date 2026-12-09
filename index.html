@@ -449,7 +449,7 @@ body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px min
           add(card,"p","Estimates assume all doses are recorded. No actual notifications are sent.");
         });
       }
-      finish.onclick=()=>{if(!form.hidden&&manual.open&&(supplementTarget||name.value.trim())){form.requestSubmit();return;}showSchedule();};
+      finish.onclick=()=>{if(!form.hidden&&manual.open&&(supplementTarget||name.value.trim())&&!window.confirm("View the calendar without saving this unfinished medication? Your draft will remain in My Medications."))return;showSchedule();};
       // Prioritize unresolved prescription issues above current medications; collapse history only.
       const historical=m=>["completed","stopped","cancelled"].includes(m.status);
       const duplicateOrder=m=>m.status==="active"&&(groups.get(keyFor(m))||[]).length>1;
@@ -515,7 +515,7 @@ body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px min
       form.onsubmit=e=>{
         e.preventDefault();const f=freq.value,n=Number(dose.value),h=Number(interval.value);
         const fail=t=>{feedback.textContent=t;feedback.className="issue-warning";feedback.scrollIntoView({block:"nearest"});};
-        if(supplementTarget&&historical(supplementTarget)&&(!historyVerified.checked||reviews.get(supplementTarget)!=="Taking"||!instructions.value.trim()))return fail("Confirm current use with your healthcare provider or pharmacist and enter the current instructions.");
+        if(supplementTarget&&historical(supplementTarget)&&(!historyVerified.checked||reviews.get(supplementTarget)!=="Taking"))return fail("Confirm current use and instructions with your healthcare provider or pharmacist.");
         if(!name.value.trim())return fail("Enter the medication name.");if(!confirm.checked)return fail("Check the confirmation box after entering your known schedule.");
         if(dose.value&&(!Number.isFinite(n)||n<=0))return fail("Enter a positive dose amount or leave it blank.");
         // Partial patient-reported dose information is allowed; never infer a missing unit or amount.

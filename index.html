@@ -50,6 +50,8 @@
 #share-details>summary{padding:14px 0;cursor:pointer;list-style:revert}
 #share-details:not([open])>#share-content{display:none!important}
 #share-details[open]>#share-content{display:block!important}
+/* V2 patient portal: responsive navigation and a chronological daily list. */
+body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}.portal-shell.nav-collapsed{grid-template-columns:52px minmax(0,1fr)}.portal-main{min-width:0}#portal-nav{position:sticky;top:12px;display:flex;flex-direction:column;gap:6px;border-right:1px solid #dce5e9;padding-right:10px}#portal-nav button{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;color:#344d5d;padding:12px 8px;font-size:.9rem}#portal-nav button[aria-current="page"]{background:#e4f5f2;color:#006b66;font-weight:700}.nav-glyph{font-size:1.2rem;min-width:22px;text-align:center}.nav-collapsed .nav-label{display:none}#portal-top{display:flex;justify-content:flex-end;margin-bottom:12px}#portal-top button{background:#007c78}.daily-list{width:100%;table-layout:fixed}.daily-list th:first-child{width:105px;white-space:nowrap;font-size:1rem;vertical-align:top;padding:16px 8px}.daily-list td{padding:8px;vertical-align:top}.daily-list .calendar-event{padding:14px;margin:4px 0;border-radius:8px;font-size:1rem}.daily-list .calendar-event button{margin-top:8px}.daily-list .calendar-event strong{font-size:1rem}.daily-list .calendar-event.scheduled{background:#f2f8f9}.daily-list .calendar-event.taken{background:#e8f5ee}@media(max-width:700px){.portal-shell,.portal-shell.nav-collapsed{grid-template-columns:minmax(0,1fr);gap:10px}#portal-nav{position:static;border-right:0;border-bottom:1px solid #dce5e9;flex-direction:row;flex-wrap:wrap} .nav-collapsed #portal-nav button:not(.portal-collapse){display:none}.daily-list th:first-child{width:80px;font-size:.85rem}}
 </style>
 </head>
 <body>
@@ -73,11 +75,11 @@
       </ul>
     </section>
 
-    <section id="record" hidden>
+    <section id="record" hidden><div class="portal-shell"><nav id="portal-nav" aria-label="Patient navigation"></nav><div class="portal-main"><div id="portal-top"></div>
       <h2>Patient</h2>
       <p id="identity"></p><p id="source" class="muted"></p>
 
-      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details id="health-details"><summary>My Health Information</summary><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
+      <section id="med-workspace" aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details id="health-details"><summary>My Health Information</summary><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
       <ul id="problems"></ul>
       <h2>Allergies and intolerances</h2>
       <ul id="allergies"></ul>
@@ -97,7 +99,7 @@
         <p id="qr" aria-label="QR code for the SMART Health Link"></p>
       </div></details>
 
-      <p><a href="./" id="sign-out">Sign out</a></p>
+      <p><a href="./" id="sign-out">Sign out</a></p></div></div>
     </section>
 
     <p id="error" class="error" hidden></p>
@@ -175,7 +177,7 @@
       document.getElementById("record").hidden = false;
       var patient = data.patient;
       document.getElementById("source").textContent = data.epic ? "Source: Epic sandbox — medication records only; other clinical sections not requested." : "Source: SMART Health IT sandbox";
-      if(data.epic){ document.querySelector("#record details").hidden=true; document.getElementById("share").disabled=true; document.getElementById("share-status").textContent="QR sharing is temporarily disabled for Epic records until the medication-only summary is validated."; }
+      if(data.epic){ document.getElementById("health-details").hidden=true; document.getElementById("share").disabled=true; document.getElementById("share-status").textContent="QR sharing is temporarily disabled for Epic records until the medication-only summary is validated."; }
       document.getElementById("identity").textContent = [
         formatName(patient),
         patient.gender || "gender not recorded",
@@ -279,7 +281,7 @@
         });
       }
       function showSchedule(){
-        dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
+        selectWorkspace("schedule");dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
         setupStatus.textContent="Synthetic demo only — records and eligibility estimates are not clinical advice. No background alerts.";
         const add=(parent,tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||"";if(cls)e.className=cls;parent.append(e);return e;};
         const btn=(parent,txt,fn)=>{const e=add(parent,"button",txt,"secondary-action");e.type="button";e.onclick=fn;return e;};
@@ -307,7 +309,7 @@
         btn(nav,"Previous",()=>{selectedDay=shift(selectedDay,calendarMode==="week"?-7:-1);showSchedule();});
         btn(nav,"Today",()=>{selectedDay=new Date();showSchedule();});
         btn(nav,"Next",()=>{selectedDay=shift(selectedDay,calendarMode==="week"?7:1);showSchedule();});
-        btn(nav,"Manage medications",()=>{dashboard.hidden=true;root.hidden=false;finish.hidden=false;setupStatus.textContent="Review prescriptions and reminder times.";});
+        btn(nav,"Manage medications",()=>openMedications());
         const confirmed=[...meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&!historical(m)&&reviews.get(m)==="Taking"),...reported];
         const discrepancies=meds.filter(m=>historical(m)&&["Taking","Unsure"].includes(reviews.get(m))||m.status==="active"&&reviews.get(m)==="Not taking");
         if(discrepancies.length||reported.length){const panel=add(dashboard,"section","","med-card");add(panel,"h3","Patient-reported medications and discrepancies");discrepancies.forEach(m=>add(panel,"p",medicationName(m)+" — EHR: "+m.status+"; patient: "+reviews.get(m)+". Clarification required; no automatic reminders."));reported.forEach(m=>add(panel,"p",medicationName(m)+" — Patient reported; schedule based on your confirmed instructions."));}
@@ -369,13 +371,15 @@
         const grid=add(dashboard,"div","","calendar-scroll");const table=add(grid,"table","","calendar-table");const head=add(table,"thead");const hr=add(head,"tr");add(hr,"th","Time");
         days.forEach(d=>{const th=add(hr,"th");btn(th,d.toLocaleDateString(undefined,{weekday:"short",month:"numeric",day:"numeric"}),()=>{selectedDay=d;calendarMode="day";showSchedule();});});
         const body=add(table,"tbody");
-        for(let h=0;h<24;h++){
-          const row=add(body,"tr");add(row,"th",fmt(String(h).padStart(2,"0")+":00"));
-          all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>Number(e.time.slice(0,2))===h).forEach(e=>{
+        const slots=calendarMode==="day"?[...new Set(all[0].map(e=>e.time))].sort():Array.from({length:24},(_,h)=>String(h).padStart(2,"0")+":00");
+        if(calendarMode==="day"){table.classList.add("daily-list");if(!slots.length){const row=add(body,"tr");const cell=add(row,"td","No scheduled or recorded doses for this date.");cell.colSpan=2;}}
+        for(const slot of slots){
+          const row=add(body,"tr");add(row,"th",fmt(slot));
+          all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>calendarMode==="day"?e.time===slot:e.time.slice(0,2)===slot.slice(0,2)).forEach(e=>{
             const recorded=e.kind==="scheduled"&&doseEvents.has(e.key);
             const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"taken":"scheduled"));
-            add(item,"strong",fmt(e.time)+" · "+medicationName(e.m)+(e.m.patientReported?" · Patient reported":""));
-            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"||e.kind==="actual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():(()=>{const d=e.m.dosageInstruction[0],q=d.doseAndRate?.[0]?.doseQuantity;return q?q.value+" "+(q.unit||q.code||"")+" · "+codeText(d.route):"Scheduled reminder";})());
+            add(item,"strong",(calendarMode==="day"?"":fmt(e.time)+" · ")+medicationName(e.m)+(e.m.patientReported?" · Patient reported":""));
+            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"||e.kind==="actual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():(()=>{const d=e.m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity;return [q?.value!=null?String(q.value):"",q?.unit||q?.code||"",codeText(d?.route)||""].filter(Boolean).join(" ")||"Scheduled reminder";})());
             // Correct a local administration record without altering the source prescription.
             if(calendarMode==="day"&&(recorded||["actual","manual","taken"].includes(e.kind))){
               btn(item,"✎ Edit",()=>{
@@ -483,6 +487,26 @@
       const another=document.createElement("button");another.type="button";another.textContent="+ Add another medication";nextActions.append(another);
       another.onclick=()=>{supplementTarget=null;name.readOnly=false;category.disabled=false;form.reset();start.value=dateKey(new Date());visibility();form.hidden=false;nextActions.hidden=true;feedback.textContent="";name.focus();};
       finish.textContent="View my medication calendar";
+      // Navigation moves between existing workspaces without resetting patient data.
+      const portalNav=document.getElementById("portal-nav"),portalTop=document.getElementById("portal-top");
+      const medWorkspace=document.getElementById("med-workspace"),healthWorkspace=document.getElementById("health-details"),shareWorkspace=document.getElementById("share-details");
+      const navButtons=new Map();
+      function selectWorkspace(key){
+        medWorkspace.hidden=!["schedule","medications","add","history","alerts"].includes(key);
+        healthWorkspace.hidden=key!=="health"||!!summary.epic;
+        shareWorkspace.hidden=key!=="share";
+        if(key==="health")healthWorkspace.open=true;
+        if(key==="share")shareWorkspace.open=true;
+        navButtons.forEach((b,k)=>b.setAttribute("aria-current",k===key?"page":"false"));
+      }
+      function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=false;setupStatus.textContent="Review prescriptions and reminder times.";}
+      function openAdd(){openMedications("add");manual.open=true;if(form.hidden)another.click();manual.scrollIntoView({block:"start"});name.focus();}
+      portalNav.replaceChildren();portalTop.replaceChildren();
+      const collapse=document.createElement("button");collapse.type="button";collapse.className="portal-collapse";collapse.textContent="☰";collapse.setAttribute("aria-label","Toggle navigation");collapse.setAttribute("aria-expanded","true");collapse.onclick=()=>{const shell=portalNav.parentElement;const closed=shell.classList.toggle("nav-collapsed");collapse.setAttribute("aria-expanded",String(!closed));};portalNav.append(collapse);
+      const links=[["schedule","▦","Today's Schedule",()=>finish.click()],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;s.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyRoot.open=true;historyRoot.scrollIntoView({block:"start"});}],["health","♡","My Health Information",()=>selectWorkspace("health")],["share","▧","SMART Health Link",()=>selectWorkspace("share")]];
+      links.forEach(([key,icon,label,fn])=>{const b=document.createElement("button");b.type="button";b.title=label;b.setAttribute("aria-label",label);const glyph=document.createElement("span");glyph.className="nav-glyph";glyph.textContent=icon;glyph.setAttribute("aria-hidden","true");const t=document.createElement("span");t.className="nav-label";t.textContent=label;b.append(glyph,t);b.onclick=fn;if(key==="health"&&summary.epic)b.disabled=true;portalNav.append(b);navButtons.set(key,b);});
+      const topAdd=document.createElement("button");topAdd.type="button";topAdd.textContent="+ Add Medication";topAdd.onclick=openAdd;portalTop.append(topAdd);selectWorkspace("medications");
+
 
       function visibility(){const f=freq.value;weekday.parentElement.hidden=f!=="weekly";interval.parentElement.hidden=f!=="interval";t1.parentElement.hidden=f==="manual";t2.parentElement.hidden=!["twice","three"].includes(f);t3.parentElement.hidden=f!=="three";start.parentElement.hidden=end.parentElement.hidden=f==="manual";confirm.checked=false;}
       freq.onchange=visibility;visibility();form.addEventListener("input",e=>{if(e.target!==confirm)confirm.checked=false;});

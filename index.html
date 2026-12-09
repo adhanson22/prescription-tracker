@@ -40,6 +40,11 @@
 .choice-inline input[type=checkbox],.choice-inline input[type=radio]{display:inline-block!important;position:static!important;opacity:1!important;flex:0 0 auto;width:18px;height:18px;margin:2px 0 0!important}
 .history-choices{display:flex;flex-wrap:wrap;gap:12px 24px}.history-choices .choice-inline{align-items:center;min-height:36px;margin:0!important}
  .health-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;margin:16px 0}.health-grid>div{border:1px solid #cbdbe4;border-radius:10px;padding:14px;min-width:0}.health-grid .choice-inline{padding:6px;border-bottom:1px solid #e1e8ed}.health-grid li{overflow-wrap:anywhere}.health-grid h3{margin-top:12px}@media(max-width:650px){.health-grid{grid-template-columns:1fr}}
+/* Explicitly hide the dashboard when collapsed, even if its layout uses grid. */
+#health-details{border:1px solid #cbdbe4;border-radius:12px;margin:16px 0;padding:0 14px}
+#health-details>summary{padding:14px 0;cursor:pointer;list-style:revert}
+#health-details:not([open])>div{display:none!important}
+#health-details[open]>#health-picker{display:block!important}
 </style>
 </head>
 <body>
@@ -67,7 +72,7 @@
       <h2>Patient</h2>
       <p id="identity"></p><p id="source" class="muted"></p>
 
-      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details><summary>My health information</summary><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
+      <section aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details id="health-details"><summary>My Health Information</summary><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
       <ul id="problems"></ul>
       <h2>Allergies and intolerances</h2>
       <ul id="allergies"></ul>

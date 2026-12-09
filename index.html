@@ -434,7 +434,7 @@
           add(card,"p","Estimates assume all doses are recorded. No actual notifications are sent.");
         });
       }
-      finish.onclick=showSchedule;
+      finish.onclick=()=>{if(!form.hidden&&manual.open&&(supplementTarget||name.value.trim())){form.requestSubmit();return;}showSchedule();};
       // Prioritize unresolved prescription issues above current medications; collapse history only.
       const historical=m=>["completed","stopped","cancelled"].includes(m.status);
       const duplicateOrder=m=>m.status==="active"&&(groups.get(keyFor(m))||[]).length>1;
@@ -478,8 +478,8 @@
       freq.onchange=visibility;visibility();form.addEventListener("input",e=>{if(e.target!==confirm)confirm.checked=false;});
       form.onsubmit=e=>{
         e.preventDefault();const f=freq.value,n=Number(dose.value),h=Number(interval.value);
-        const fail=t=>{feedback.textContent=t;};
-        if(!name.value.trim()||!confirm.checked)return fail("Enter the medication name and confirm your known schedule. Do not guess missing instructions.");
+        const fail=t=>{feedback.textContent=t;feedback.className="issue-warning";feedback.scrollIntoView({block:"nearest"});};
+        if(!name.value.trim())return fail("Enter the medication name.");if(!confirm.checked)return fail("Check the confirmation box after entering your known schedule.");
         if(dose.value&&(!Number.isFinite(n)||n<=0))return fail("Enter a positive dose amount or leave it blank.");
         if(Boolean(dose.value)!==Boolean(unit.value.trim()))return fail("Enter both dose amount and unit, or leave both blank.");
         if([...meds,...reported].some(m=>m!==supplementTarget&&medicationName(m).trim().toLowerCase()===name.value.trim().toLowerCase()))return fail("A matching medication name is already present. Review it with your care team before adding another schedule.");
@@ -488,10 +488,10 @@
         if(f==="interval"){if(!Number.isInteger(h)||h<1||h>24||24%h!==0)return fail("This demo supports fixed hourly intervals that divide 24 evenly. Other intervals require a different scheduling method.");const [hh,mm]=t1.value.split(":").map(Number);times=Array.from({length:24/h},(_,i)=>String((hh+i*h)%24).padStart(2,"0")+":"+String(mm).padStart(2,"0"));}
         const m={id:"reported-"+crypto.randomUUID(),patientReported:true,reportedCategory:category.value,sourceOrderId:supplementTarget?.id,status:"active",medicationCodeableConcept:{text:name.value.trim()},strength:strength.value,provider:provider.value,dosageInstruction:[{text:instructions.value.trim()||"Patient-selected reminder; detailed instructions not recorded.",...(route.value?{route:{text:route.value}}:{}),...(dose.value?{doseAndRate:[{doseQuantity:{value:n,unit:unit.value.trim()}}]}:{})}]};
         const p=f==="manual"?{prn:true}:{times:()=>times.slice().sort(),start:start.value,end:end.value||undefined,...(f==="weekly"?{days:[weekday.value]}:{}),...(f==="interval"?{intervalHours:h,anchor:{date:start.value,time:t1.value}}:{})};
-        if(supplementTarget){reviews.set(supplementTarget,"Taking");}reported.push(m);plans.set(m,p);reviews.set(m,"Taking");supplementTarget=null;name.readOnly=false;category.disabled=false;
+        const completedOrder=supplementTarget;if(completedOrder){reviews.set(completedOrder,"Taking");}reported.push(m);plans.set(m,p);reviews.set(m,"Taking");supplementTarget=null;name.readOnly=false;category.disabled=false;
         const li=document.createElement("li");li.textContent=medicationName(m)+" — "+(dose.value?n+" "+unit.value:"Dose not recorded")+" · "+(f==="manual"?"Record as taken":times.join(", "))+" · Patient reported";
         const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.className="secondary-action";remove.onclick=()=>{if(!window.confirm("Remove this patient-reported demo schedule?"))return;reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);li.remove();};li.append(remove);list.append(li);
-        form.reset();start.value=dateKey(new Date());visibility();form.hidden=true;nextActions.hidden=false;another.focus();
+        const savedDate=p.start;form.reset();start.value=dateKey(new Date());visibility();form.hidden=true;nextActions.hidden=false;another.focus();if(completedOrder){const msg=document.createElement("p");msg.textContent="Saved patient-reported instructions for "+medicationName(m)+". "+(p.prn?"No fixed reminders selected.":"Reminder schedule saved: "+p.times().map(fmt).join(", ")+", starting "+savedDate+".");list.append(msg);}if(savedDate&&savedDate>dateKey(new Date()))selectedDay=new Date(savedDate+"T12:00:00");showSchedule();
       };
       // Display one warning per matching group while preserving both source prescriptions.
       const duplicatePanels=new Map();

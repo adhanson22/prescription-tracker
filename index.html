@@ -45,6 +45,11 @@
 #health-details>summary{padding:14px 0;cursor:pointer;list-style:revert}
 #health-details:not([open])>div{display:none!important}
 #health-details[open]>#health-picker{display:block!important}
+/* Sharing is independently collapsible; keep selections and generated QR in the DOM. */
+#share-details{border:1px solid #cbdbe4;border-radius:12px;margin:16px 0;padding:0 14px}
+#share-details>summary{padding:14px 0;cursor:pointer;list-style:revert}
+#share-details:not([open])>#share-content{display:none!important}
+#share-details[open]>#share-content{display:block!important}
 </style>
 </head>
 <body>
@@ -83,14 +88,14 @@
       <h2>Vital signs and test results</h2>
       <ul id="results"></ul></div></details>
 
-      <section>
-        <h2>SMART Health Link</h2>
+      <details id="share-details">
+        <summary>SMART Health Link</summary><div id="share-content">
         <p class="muted">Synthetic data only. Shares imported clinical records and optionally patient-reported medications, not local dose history or reconciliation choices. Anyone with the link may be able to read it.</p>
         <div id="share-picker"></div><p><button id="share" type="button">Create health summary QR (demo)</button></p>
         <p id="share-status" class="muted"></p>
         <textarea id="share-link" hidden readonly></textarea>
         <p id="qr" aria-label="QR code for the SMART Health Link"></p>
-      </section>
+      </div></details>
 
       <p><a href="./" id="sign-out">Sign out</a></p>
     </section>

@@ -52,34 +52,159 @@
 #share-details[open]>#share-content{display:block!important}
 /* V2 patient portal: responsive navigation and a chronological daily list. */
 body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}.portal-shell.nav-collapsed{grid-template-columns:52px minmax(0,1fr)}.portal-main{min-width:0}#portal-nav{position:sticky;top:12px;display:flex;flex-direction:column;gap:6px;border-right:1px solid #dce5e9;padding-right:10px}#portal-nav button{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;color:#344d5d;padding:12px 8px;font-size:.9rem}#portal-nav button[aria-current="page"]{background:#e4f5f2;color:#006b66;font-weight:700}.nav-glyph{font-size:1.2rem;min-width:22px;text-align:center}.nav-collapsed .nav-label{display:none}#portal-top{display:flex;justify-content:flex-end;margin-bottom:12px}#portal-top button{background:#007c78}.daily-list{width:100%;table-layout:fixed}.daily-list th:first-child{width:105px;white-space:nowrap;font-size:1rem;vertical-align:top;padding:16px 8px}.daily-list td{padding:8px;vertical-align:top}.daily-list .calendar-event{padding:14px;margin:4px 0;border-radius:8px;font-size:1rem}.daily-list .calendar-event button{margin-top:8px}.daily-list .calendar-event strong{font-size:1rem}.daily-list .calendar-event.scheduled{background:#f2f8f9}.daily-list .calendar-event.taken{background:#e8f5ee}@media(max-width:700px){.portal-shell,.portal-shell.nav-collapsed{grid-template-columns:minmax(0,1fr);gap:10px}#portal-nav{position:static;border-right:0;border-bottom:1px solid #dce5e9;flex-direction:row;flex-wrap:wrap} .nav-collapsed #portal-nav button:not(.portal-collapse){display:none}.daily-list th:first-child{width:80px;font-size:.85rem}}
+
+/* Patient portal visual refresh — presentation only, existing clinical logic retained. */
+:root{
+  color-scheme:light;--ink:#183833;--muted:#59706a;--teal:#096b60;--teal-dark:#07544b;
+  --teal-soft:#e6f5ef;--line:#dce8e3;--paper:#fff;--canvas:#f5f8f6;--warning:#915720;
+  --shadow:0 3px 14px rgba(21,58,47,.055);
+}
+*{box-sizing:border-box}
+body{margin:0;max-width:none;padding:0;background:var(--canvas);color:var(--ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.55}
+main{max-width:1520px;margin:0 auto;padding:26px clamp(16px,3vw,42px) 42px;background:transparent;border-radius:0}
+h1,h2,h3,h4{letter-spacing:-.025em;line-height:1.25;color:var(--ink)}h1{font-size:clamp(1.6rem,3vw,2.2rem);margin:0}h2{font-size:1.35rem;margin:0 0 .5rem}h3{font-size:1.12rem}
+p{margin:.5rem 0 1rem}a{color:var(--teal);font-weight:650;text-underline-offset:3px}.muted,small{color:var(--muted)}small{display:block;line-height:1.5}
+button,input,select,textarea{font:inherit}button{background:var(--teal);border:1px solid transparent;border-radius:10px;padding:10px 15px;font-weight:650;min-height:42px;transition:background .15s,border-color .15s,color .15s}
+button:not(:disabled):hover{background:var(--teal-dark);color:white}button:disabled{cursor:not-allowed;opacity:.55}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #1b9b84;outline-offset:3px}
+input:not([type=radio]):not([type=checkbox]),select,textarea{background:#fff;border:1px solid #a9c0b7;border-radius:8px;padding:10px 12px;color:var(--ink);max-width:100%;min-height:42px}
+input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
+.secondary-action{background:#fff;color:var(--teal);border:1px solid #b6d2c9}
+.secondary-action:not(:disabled):hover{background:var(--teal-soft);color:var(--teal-dark);border-color:var(--teal)}
+.app-header{display:flex;justify-content:space-between;align-items:center;gap:18px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:13px}.brand-mark{width:46px;height:46px;border-radius:14px;background:var(--teal);position:relative;flex:0 0 46px;box-shadow:0 4px 10px #096b6026}
+.brand-mark::before,.brand-mark::after{position:absolute;content:"";background:#fff;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:3px}.brand-mark::before{width:23px;height:8px}.brand-mark::after{width:8px;height:23px}
+.brand h1{font-size:clamp(1.15rem,2vw,1.5rem);letter-spacing:-.035em}.brand p{margin:2px 0 0;font-size:.83rem;color:var(--muted)}
+.demo-label{flex-shrink:0;display:inline-flex;align-items:center;gap:7px;font-size:.77rem;color:#426457;background:#eaf3ee;border:1px solid #d3e5db;border-radius:999px;padding:6px 11px;font-weight:650}
+.demo-label::before{content:"";width:7px;height:7px;border-radius:50%;background:#599776}
+.safety-caption{font-size:.83rem;color:var(--muted);margin:12px 0 0}.safety-caption strong{color:#315e50}
+#signed-out{max-width:860px;margin:32px auto 0;background:white;border:1px solid var(--line);border-radius:22px;padding:clamp(20px,4vw,42px);box-shadow:var(--shadow)}
+#signed-out h2{font-size:clamp(1.5rem,3vw,2.15rem);max-width:600px;margin-bottom:9px}
+#signed-out .intro{max-width:650px;color:var(--muted);margin-bottom:25px}
+.connect-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.connect-card{display:flex;flex-direction:column;align-items:flex-start;border:1px solid var(--line);border-radius:15px;padding:19px;min-width:0;background:#fbfdfc}
+.connect-card h3{margin:0 0 6px}.connect-card p{color:var(--muted);font-size:.9rem;flex:1;margin:0 0 17px}
+.connect-link{background:var(--teal);color:#fff;border:1px solid var(--teal);padding:10px 14px;border-radius:9px;text-decoration:none;font-size:.9rem;min-height:42px}
+.connect-link:hover{background:var(--teal-dark)}.connect-link.secondary{background:white;color:var(--teal)}
+.custom-connection{border-top:1px solid var(--line);margin-top:22px;padding-top:18px}
+.custom-connection summary{font-weight:650;color:var(--teal);padding-bottom:8px}
+.custom-connection form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:9px 0}.custom-connection label{flex:1;min-width:180px;display:block;font-size:.86rem;font-weight:650}.custom-connection input{display:block;width:100%!important;margin-top:5px}
+.utility-link{margin:18px 0 0;font-size:.86rem}
+#record{margin-top:24px}.portal-shell{grid-template-columns:238px minmax(0,1fr);gap:25px;align-items:start}.portal-shell.nav-collapsed{grid-template-columns:62px minmax(0,1fr)}
+#portal-nav{top:16px;background:#fff;border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow);padding:11px;gap:5px}
+#portal-nav button{border-radius:9px;min-height:45px;padding:10px 9px;color:#36574e;font-size:.9rem;line-height:1.3;gap:11px}
+#portal-nav button:not(:disabled):hover{background:#f1f8f4;color:var(--teal-dark)}
+#portal-nav button[aria-current="page"]{background:var(--teal-soft);color:var(--teal-dark);font-weight:750;box-shadow:inset 3px 0 var(--teal)}
+#portal-nav .portal-collapse{align-self:flex-start;min-width:38px;min-height:38px;padding:7px 10px;color:var(--teal);background:#f0f6f2;margin-bottom:5px}
+.nav-glyph{font-size:1.12rem;min-width:23px}.nav-collapsed #portal-nav{padding:8px}.nav-collapsed #portal-nav button{padding:10px 5px;justify-content:center}
+.portal-main{min-width:0}.patient-panel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;border:1px solid var(--line);background:white;padding:18px 20px;border-radius:16px;box-shadow:var(--shadow);margin:0 0 17px}
+.patient-context{min-width:0;display:flex;align-items:center;gap:13px;flex:1}.patient-avatar{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;background:var(--teal-soft);border:1px solid #c5e4d8;border-radius:50%;font-size:1.15rem;font-weight:750;color:var(--teal)}
+.patient-context h2{font-size:.78rem;font-weight:650;letter-spacing:0;color:var(--muted);margin:0 0 4px}
+#identity{font-weight:730;font-size:1.02rem;margin:0;overflow-wrap:anywhere}
+#source{font-size:.78rem;margin:3px 0 0;color:var(--muted);overflow-wrap:anywhere}
+.patient-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#portal-top{margin:0;display:flex;justify-content:flex-start}#portal-top button{background:var(--teal);white-space:nowrap}
+#sign-out{color:var(--muted);font-size:.85rem;white-space:nowrap}
+#med-workspace{margin-top:0}
+.workspace-intro{margin:0 0 14px;padding:5px 0}.workspace-intro h2{font-size:clamp(1.45rem,2vw,1.85rem)}.workspace-intro p{color:var(--muted);max-width:800px;font-size:.9rem;margin:7px 0}
+#setup-status,#med-status{margin:12px 0;color:var(--muted);font-size:.88rem}
+#setup-status:not(:empty),#med-status:not(:empty){padding:11px 14px;border-radius:10px;background:#eef5f2;border:1px solid var(--line)}
+#med-status:empty,#setup-status:empty{display:none}
+#manager>section,#manager>details{padding:18px 20px;margin:15px 0;border-radius:16px;border:1px solid var(--line);background:white;box-shadow:var(--shadow)}
+#manager>section>h3{margin:0 0 13px;font-size:1.1rem}
+#manager>details>summary{padding:4px 0}
+.med-card{background:white;border:1px solid var(--line);border-radius:13px;padding:17px 19px;margin:12px 0;box-shadow:0 2px 6px #153a2f08}
+.med-card h3{font-size:1.1rem;margin:0 0 7px}.med-card p{margin:7px 0}.med-card fieldset,.notification-settings{border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin:12px 0;min-width:0}
+.med-card legend,.notification-settings legend{font-size:.88rem;font-weight:650;padding:0 5px}
+.med-card .rx-info{background:#f4f8f6;border:1px solid #e6eee9;border-radius:10px;padding:9px 12px;font-size:.89rem}.rx-info span{color:var(--muted)}
+.issue-warning{color:#8d371b;font-weight:650;background:#fff5e9;border:1px solid #efd8be;border-left:4px solid #bf7746;border-radius:8px;padding:10px 12px;overflow-wrap:anywhere}
+.duplicate-group{border:1px solid #e0bda1;border-radius:13px;background:#fffaf4;padding:13px}
+.reconcile-option{border-radius:8px;border:1px solid #d7e5de;background:#fbfdfc;padding:8px 10px!important}.reconcile-option:has(input:checked){background:var(--teal-soft);border-color:#7dbbad}
+.reconcile-mark{border-color:#a8c6b9!important}.reconcile-option input:checked+.reconcile-mark{background:var(--teal)!important;border-color:var(--teal)!important}
+#manager form input:not([type=checkbox]),#manager form select{padding:10px 12px}
+#finish-setup{max-width:370px;margin:18px 0}#reset-setup{font-size:.83rem;color:var(--muted);padding:6px 0;min-height:32px;background:transparent;border:0}
+#reset-setup:hover{background:transparent!important;color:var(--teal)!important}
+#daily-schedule{margin:12px 0}#daily-schedule>.calendar-nav:first-child{margin:0 0 14px;align-items:center}
+#daily-schedule>.calendar-nav:first-child h2{font-size:1.36rem}
+.calendar-nav{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+.calendar-nav button{font-size:.84rem;padding:8px 12px;min-height:38px}
+.calendar-nav [aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+.schedule-metrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr);gap:12px;margin:14px 0 21px}
+.metric-card{background:white;border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);padding:16px 17px;min-width:0}
+.metric-card .metric-label{font-size:.77rem;letter-spacing:.01em;color:var(--muted);font-weight:650;margin:0 0 7px}
+.metric-card .metric-value{font-size:1.7rem;letter-spacing:-.04em;font-weight:760;margin:0;color:var(--ink);overflow-wrap:anywhere}
+.metric-card .metric-sub{font-size:.78rem;color:var(--muted);margin:5px 0 0;overflow-wrap:anywhere}
+.metric-card.next{background:#e6f5ef;border-color:#cae7dc}.metric-card.next .metric-value{font-size:1.27rem;color:var(--teal-dark)}
+.metric-progress{display:block;accent-color:var(--teal);height:9px;width:100%;margin:12px 0 0;border-radius:99px}
+#daily-schedule>h3{font-size:1.12rem;margin:23px 0 12px}
+.calendar-scroll{background:white;overflow-x:auto;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:0}
+.calendar-table{border-collapse:separate;border-spacing:0;width:100%;table-layout:auto}
+.calendar-table th,.calendar-table td{border:0;border-bottom:1px solid #e5ede8;vertical-align:top;padding:8px}
+.calendar-table th:not(:last-child),.calendar-table td:not(:last-child){border-right:1px solid #e5ede8}
+.calendar-table tr:last-child td,.calendar-table tr:last-child th{border-bottom:0}
+.calendar-table thead th{background:#eef5f1;color:#3d5e53;font-size:.81rem;font-weight:650;vertical-align:middle;padding:9px 8px}
+.calendar-table thead button{background:transparent;color:var(--teal);border:0;font-size:.85rem;padding:7px;min-height:34px}
+.calendar-table thead button:hover{background:var(--teal-soft)!important;color:var(--teal-dark)!important}
+.calendar-table tbody th{font-size:.8rem;color:var(--muted);font-weight:650;background:#fbfdfc;padding:11px 9px;text-align:left;min-width:65px}
+.calendar-table:not(.daily-list){min-width:740px}
+.calendar-event{background:#f5f8f7;color:var(--ink);border-radius:9px;border-left:4px solid #7fa99a;padding:10px;margin:4px 0;line-height:1.5;overflow-wrap:anywhere}
+.calendar-event.scheduled,.daily-list .calendar-event.scheduled{background:#edf6fa;border-left-color:#3d88a5}
+.calendar-event.taken,.daily-list .calendar-event.taken{background:#e8f5ed;border-left-color:#3c9771}
+.calendar-event.eligible{background:#fff5df;border-left-color:#b4863d}
+.calendar-event strong{display:block;font-size:.92rem;margin-bottom:3px}
+.event-status{display:inline-flex;width:max-content;max-width:100%;align-items:center;border-radius:99px;margin:0 0 6px;background:white;color:#37657b;padding:3px 8px;font-size:.73rem;font-weight:720;line-height:1.35}
+.taken .event-status{color:#216747}.eligible .event-status{color:#8c6023}
+.daily-list{table-layout:fixed}.daily-list th:first-child{width:114px;min-width:0;white-space:normal;vertical-align:top}
+.daily-list td{min-width:0;padding:10px 13px}.daily-list .calendar-event{padding:13px 16px;font-size:.91rem;position:relative}
+.daily-list .calendar-event strong{font-size:1.04rem}.daily-list .calendar-event button{margin-top:11px;min-height:38px;white-space:normal}
+.dose-editor{background:#fff;border:1px solid #c9dfd4;padding:12px;border-radius:10px;margin-top:10px}
+.notification-settings{background:white;box-shadow:var(--shadow)}
+#health-details,#share-details{margin:0 0 16px;background:#fff;border-color:var(--line);border-radius:16px;box-shadow:var(--shadow);padding:0 20px}
+#health-details>summary,#share-details>summary{font-size:1.4rem;font-weight:750;padding:19px 0}
+.health-grid{gap:16px}.health-grid>div{border:1px solid var(--line);border-radius:12px;background:#fdfefd;padding:15px;min-width:0}
+.health-grid h3{font-size:1.05rem;margin:4px 0 12px}.health-grid .choice-inline{padding:8px 5px;border-bottom-color:var(--line)}
+.health-grid li{margin:6px 0}.health-grid button{margin:3px;font-size:.85rem}
+#qr{width:max-content;max-width:100%;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fff}
+#qr img,#qr canvas{max-width:100%;height:auto}
+@media(max-width:1050px){.portal-shell{grid-template-columns:200px minmax(0,1fr);gap:17px}.schedule-metrics{grid-template-columns:1fr 1fr}.metric-card.next{grid-column:1/-1}}
+@media(max-width:750px){main{padding:17px 12px 30px}.app-header{gap:10px}.brand-mark{width:38px;height:38px;flex-basis:38px;border-radius:11px}.brand p{display:none}.demo-label{font-size:.7rem;padding:5px 7px}.demo-label::before{display:none}.safety-caption{font-size:.76rem}.portal-shell,.portal-shell.nav-collapsed{grid-template-columns:minmax(0,1fr);gap:13px}#portal-nav{position:static;border:1px solid var(--line);border-radius:12px;padding:8px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px}#portal-nav button{font-size:.8rem;flex:auto;min-height:40px;padding:8px 7px;gap:5px;justify-content:center}#portal-nav button[aria-current="page"]{box-shadow:inset 0 -3px var(--teal)}#portal-nav .portal-collapse{margin:0;flex:0 0 auto}.nav-glyph{font-size:1rem;min-width:17px}.nav-collapsed #portal-nav button:not(.portal-collapse){display:none}.patient-panel{padding:14px 12px;gap:11px}.patient-context{width:100%;flex-basis:100%}.patient-actions{width:100%;justify-content:space-between}.workspace-intro h2{font-size:1.45rem}.schedule-metrics{gap:8px;margin:12px 0 17px}.metric-card{padding:12px}.metric-card .metric-value{font-size:1.4rem}.daily-list th:first-child{width:72px;padding:10px 5px;font-size:.74rem}.daily-list td{padding:7px}.daily-list .calendar-event{padding:10px;font-size:.85rem}.daily-list .calendar-event strong{font-size:.95rem}#manager>section,#manager>details{padding:14px 12px} .med-card{padding:13px 12px}#health-details,#share-details{padding:0 13px}#health-details>summary,#share-details>summary{font-size:1.2rem}.connect-grid{grid-template-columns:1fr}.connect-card{padding:16px}#signed-out{margin-top:20px}.calendar-nav{gap:5px}.calendar-nav button{font-size:.78rem;padding:7px 9px}.health-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
 </style>
 </head>
 <body>
   <main>
-    <h1>My Medication Manager</h1><p class="muted">Synthetic sandbox data only · Educational prototype · Not a dosing or emergency alert service</p>
+    <header class="app-header">
+      <div class="brand"><div class="brand-mark" aria-hidden="true"></div><div><h1>My Medication Manager</h1><p>Medication management and health information</p></div></div>
+      <span class="demo-label">Sandbox demo</span>
+    </header>
+    <p class="safety-caption"><strong>Synthetic data only.</strong> Educational prototype · Not a dosing or emergency alert service.</p>
 
     <section id="signed-out">
-      <p>Sign in as the patient. This app builds an International Patient Summary from your sandbox record, then a SMART Health Link you can scan.</p>
-      <ul>
-        <li><a href="./launch.html">Connect SMART Health IT sandbox</a></li>
-        <li>
-          <form action="./launch.html" method="get">
-            <label for="custom-iss">Connect custom SMART sandbox patient</label><br>
-            <input id="custom-iss" name="iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL" style="width: min(100%, 36rem)">
-            <button type="submit">Connect</button>
-          </form>
-          <small>Choose a synthetic patient in the SMART Launcher using Patient Standalone Launch and R4, then paste its Server's FHIR Base URL.</small>
-        </li>
-        <li><a href="./launch.html?source=epic">Connect Epic MyChart sandbox</a></li>
-        <li><a href="./health.html">Health check</a></li>
-      </ul>
+      <h2>Connect your health record</h2>
+      <p class="intro">Review imported prescriptions, reconcile your medication list, organize confirmed reminders and choose health information to share. Use synthetic sandbox patients only.</p>
+      <div class="connect-grid">
+        <article class="connect-card"><h3>SMART Health IT</h3><p>Connect a sample patient to explore prescriptions, clinical information and health summary sharing.</p><a class="connect-link" href="./launch.html">Connect SMART Health IT sandbox</a></article>
+        <article class="connect-card"><h3>Epic MyChart</h3><p>Connect a synthetic Epic test patient to review imported medication records.</p><a class="connect-link secondary" href="./launch.html?source=epic">Connect Epic MyChart sandbox</a></article>
+      </div>
+      <details class="custom-connection">
+        <summary>Connect custom SMART sandbox patient</summary>
+        <form action="./launch.html" method="get">
+          <label for="custom-iss">SMART Launcher FHIR Base URL<input id="custom-iss" name="iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL"></label>
+          <button type="submit">Connect</button>
+        </form>
+        <small>Choose a synthetic patient in the SMART Launcher using Patient Standalone Launch and R4, then paste its Server's FHIR Base URL.</small>
+      </details>
+      <p class="utility-link"><a href="./health.html">Health check</a></p>
     </section>
 
-    <section id="record" hidden><div class="portal-shell"><nav id="portal-nav" aria-label="Patient navigation"></nav><div class="portal-main"><div id="portal-top"></div>
-      <h2>Patient</h2>
-      <p id="identity"></p><p id="source" class="muted"></p>
+    <section id="record" hidden><div class="portal-shell"><nav id="portal-nav" aria-label="Patient navigation"></nav><div class="portal-main">
+      <header class="patient-panel">
+        <div class="patient-context"><div class="patient-avatar" aria-hidden="true" id="patient-avatar">P</div><div><h2>Patient</h2><p id="identity"></p><p id="source" class="muted"></p></div></div>
+        <div class="patient-actions"><div id="portal-top"></div><a href="./" id="sign-out">Sign out</a></div>
+      </header>
 
-      <section id="med-workspace" aria-labelledby="manager-heading"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details id="health-details"><summary>My Health Information</summary><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
+      <section id="med-workspace" aria-labelledby="manager-heading"><div class="workspace-intro"><h2 id="manager-heading">My medications and reminders</h2><p>Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p></div><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button> <button id="reset-setup" type="button">Reset demo setup</button></section><details id="health-details"><summary>My Health Information</summary><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
       <ul id="problems"></ul>
       <h2>Allergies and intolerances</h2>
       <ul id="allergies"></ul>
@@ -99,7 +224,7 @@ body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px min
         <p id="qr" aria-label="QR code for the SMART Health Link"></p>
       </div></details>
 
-      <p><a href="./" id="sign-out">Sign out</a></p></div></div>
+      </div></div>
     </section>
 
     <p id="error" class="error" hidden></p>
@@ -184,6 +309,7 @@ body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px min
         patient.birthDate || "birth date not recorded",
         formatAge(patient.birthDate)
       ].join(" · ");
+      document.getElementById("patient-avatar").textContent = formatName(patient).trim().slice(0,1).toUpperCase() || "P";
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); });
       fillList("medications", data.medications, medicationName);
@@ -345,7 +471,16 @@ body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px min
         const start=calendarMode==="week"?shift(selectedDay,-((selectedDay.getDay()+6)%7)):selectedDay;
         const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
         const all=days.map(entries);
-        if(calendarMode==="day"){const scheduled=all[0].filter(e=>e.kind==="scheduled");const count=scheduled.filter(e=>doseEvents.has(e.key)).length;add(dashboard,"p",count+" of "+scheduled.length+" scheduled doses recorded","calendar-progress");const next=scheduled.find(e=>!doseEvents.has(e.key)&&new Date(dateKey(start)+"T"+e.time).getTime()>=Date.now());if(next)add(dashboard,"p","Next reminder: "+fmt(next.time)+" · "+medicationName(next.m),"daily-hero");}
+        if(calendarMode==="day"){
+          const scheduled=all[0].filter(e=>e.kind==="scheduled"),count=scheduled.filter(e=>doseEvents.has(e.key)).length;
+          const next=scheduled.find(e=>!doseEvents.has(e.key)&&new Date(dateKey(start)+"T"+e.time).getTime()>=Date.now());
+          const metrics=add(dashboard,"div","","schedule-metrics");
+          const tile=(label,value,subtitle,extra="")=>{const card=add(metrics,"section","","metric-card "+extra);add(card,"p",label,"metric-label");add(card,"p",value,"metric-value");add(card,"p",subtitle,"metric-sub");return card;};
+          tile("Scheduled reminders",String(scheduled.length),"For the selected date");
+          const recordedCard=tile("Recorded doses",count+" of "+scheduled.length,"Scheduled doses only");
+          const progress=add(recordedCard,"progress","","metric-progress");progress.max=scheduled.length||1;progress.value=count;progress.setAttribute("aria-label","Scheduled doses recorded");
+          tile("Next reminder",next?fmt(next.time):"None upcoming",next?medicationName(next.m):"No unrecorded future reminder for this date","next");
+        }
         add(dashboard,"h3",calendarMode==="day"?start.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"}):start.toLocaleDateString()+" – "+days[6].toLocaleDateString());
         // Keep unscheduled medications accessible above the time grid.
         const unscheduled=confirmed.filter(m=>{const p=plans.get(m);return !p||needsAction(m)||p.prn||!p.times().length;});
@@ -379,6 +514,7 @@ body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px min
           all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>calendarMode==="day"?e.time===slot:e.time.slice(0,2)===slot.slice(0,2)).forEach(e=>{
             const recorded=e.kind==="scheduled"&&doseEvents.has(e.key);
             const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"taken":"scheduled"));
+            add(item,"span",e.kind==="eligible"?"Waiting-period marker":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"Recorded":"Scheduled","event-status");
             add(item,"strong",(calendarMode==="day"?"":fmt(e.time)+" · ")+medicationName(e.m)+(e.m.patientReported?" · Patient reported":""));
             add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"||e.kind==="actual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():(()=>{const d=e.m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity;return [q?.value!=null?String(q.value):"",q?.unit||q?.code||"",codeText(d?.route)||""].filter(Boolean).join(" ")||"Scheduled reminder";})());
             // Correct a local administration record without altering the source prescription.
@@ -890,3 +1026,4 @@ body{max-width:92rem} .portal-shell{display:grid;grid-template-columns:220px min
   </script>
 </body>
 </html>
+

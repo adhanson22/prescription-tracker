@@ -228,7 +228,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       <p class="intro">Review imported prescriptions, reconcile your medication list, organize confirmed reminders and choose health information to share. Use synthetic sandbox patients only.</p>
       <div class="connect-grid">
         <article class="connect-card"><h3>SMART Health IT</h3><p>Connect a sample patient to explore prescriptions, clinical information and health summary sharing.</p><a class="connect-link" href="./launch.html">Connect SMART Health IT sandbox</a></article>
-        <article class="connect-card"><h3>Epic MyChart</h3><p>Connect a synthetic Epic test patient to review imported medication records.</p><a class="connect-link secondary" href="./launch.html?source=epic">Connect Epic MyChart sandbox</a></article>
+        <article class="connect-card"><h3>Epic MyChart</h3><p>Connect a synthetic Epic test patient to view authorized prescriptions and health information.</p><a class="connect-link secondary" href="./launch.html?source=epic">Connect Epic MyChart sandbox</a></article>
       </div>
       <details class="custom-connection">
         <summary>Connect custom SMART sandbox patient</summary>
@@ -466,7 +466,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     });
 
     document.getElementById("share").addEventListener("click", function () {
-      const selected=selectedShareData();if (!summary || summary.epic || summary.multi || (Object.keys(summary.errors||{}).length||Object.keys(summary.warnings||{}).length) || !selected || !confirm("Share only the selected synthetic clinical categories plus patient identity using the public demo service? Do not share real patient data.")) return;
+      if(!summary||summary.multi)return;
+      const selected=selectedShareData();if(!selected)return;
+      if(!confirm("Share only the selected synthetic clinical records plus patient identity using the public demo service? This is a selected summary, not a complete health record. "+(selected.importNotes.length?"The summary will include the retrieval limitations and search coverage. ":"")+"Anyone with the link may be able to read it. Do not share real patient data."))return;
       createHealthLink(selected).catch(function (error) {
         document.getElementById("share-status").textContent = error.message || String(error);
       });
@@ -478,12 +480,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const id=client.patient.id,base=client.state.serverUrl,kind=sandboxKind(base);
       if(!id||!kind)throw new Error("No authorized synthetic sandbox patient context was returned.");
       const errors={},warnings={},epic=kind==="epic";
-      const types=epic?["MedicationRequest"]:["MedicationRequest","Condition","AllergyIntolerance","Immunization","Observation"];
-      const [patient,...rows]=await Promise.all([client.patient.read(),...types.map(t=>search(client,t,id,errors,warnings))]);
+      // Epic distinguishes vital-sign and laboratory searches. Keep each result independent so
+      // a denied clinical API cannot interrupt a successful medication import.
+      const requests=epic?[["MedicationRequest"],["Condition","problem-list-item"],["AllergyIntolerance"],["Immunization"],["Observation","vital-signs"],["Observation","laboratory"]]:[["MedicationRequest"],["Condition"],["AllergyIntolerance"],["Immunization"],["Observation"]];
+      const [patient,...rows]=await Promise.all([client.patient.read(),...requests.map(([type,category])=>search(client,type,id,errors,warnings,category))]);
       if(patient?.resourceType!=="Patient"||patient.id!==id)throw new Error("The returned Patient resource does not match the authorized patient context.");
       if(errors.MedicationRequest)throw new Error(sourceTitle(kind)+" medication import failed. "+errors.MedicationRequest+" No new source was linked. Reconnect to retry.");
-      const result=Object.fromEntries(types.map((t,i)=>[t,rows[i]]));
-      return {patient,medications:result.MedicationRequest,problems:result.Condition||[],allergies:result.AllergyIntolerance||[],immunizations:result.Immunization||[],results:result.Observation||[],epic,kind,base,errors,warnings,importedAt:Date.now()};
+      const result={};requests.forEach(([type],i)=>{(result[type]||=[]).push(...rows[i]);});
+      const unique=list=>{const seen=new Set();return list.filter(r=>{if(!r.id)return true;if(seen.has(r.id))return false;seen.add(r.id);return true;});};
+      return {patient,medications:result.MedicationRequest,problems:result.Condition||[],allergies:result.AllergyIntolerance||[],immunizations:result.Immunization||[],results:unique(result.Observation||[]),epic,kind,base,errors,warnings,importedAt:Date.now()};
     }
     // Handle relative references and same-server absolute URLs; never match by name alone.
     function medicationSubjectMatches(m,id,base){
@@ -512,8 +517,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const raw=error?.response?.status??error?.status??error?.statusCode;
       const status=Number(raw);
       if(status===401)return "HTTP 401: the authorization expired or was rejected.";
-      if(status===403)return "HTTP 403: the sandbox denied permission to read medication requests. Check the registered API permissions and sign in again.";
-      if(status===400)return "HTTP 400: the sandbox rejected the medication search request.";
+      if(status===403)return "HTTP 403: the sandbox denied permission for this clinical resource. Check the registered API permissions and sign in again.";
+      if(status===400)return "HTTP 400: the sandbox rejected this clinical search request.";
       if(status===404)return "HTTP 404: the requested resource endpoint was not found.";
       if(status===429)return "HTTP 429: the sandbox is rate limiting requests. Try again later.";
       if(Number.isInteger(status)&&status>=500&&status<=599)return "HTTP "+status+": the sandbox reported a server error.";
@@ -549,18 +554,25 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       }else throw searchFailure("The FHIR server returned an unexpected search response.");
       return {rows,warning};
     }
-    async function search(client,type,patientId,errors,warnings={}){
+    async function search(client,type,patientId,errors,warnings={},category){
+      const key=type==="Observation"&&category?type+":"+category:type;
       try{
         // Keep Bundle search metadata when the SDK follows pagination. Offline mock arrays are accepted too.
-        const response=await client.request(type+"?patient="+encodeURIComponent(patientId),{pageLimit:0,flat:false});
+        const response=await client.request(type+"?patient="+encodeURIComponent(patientId)+(category?"&category="+encodeURIComponent(category):""),{pageLimit:0,flat:false});
         const {rows,warning}=normalizeSearchResponse(response,type);
         if(type==="MedicationRequest"){
           if(rows.some(m=>typeof m.subject?.reference!=="string"||!m.subject.reference))throw searchFailure("A prescription did not include a verifiable patient reference.");
           if(rows.some(m=>!medicationSubjectMatches(m,patientId,client.state.serverUrl)))throw searchFailure("A prescription reference did not match the authorized patient and sandbox. Import was paused for safety.");
+        }else if(rows.some(r=>!medicationSubjectMatches({subject:type==="AllergyIntolerance"||type==="Immunization"?r.patient:r.subject},patientId,client.state.serverUrl))){
+          throw searchFailure("A clinical record did not contain a matching patient reference; this category was excluded for safety.");
         }
-        if(warning)warnings[type]=true;
+        if(warning)warnings[key]=true;
         return rows;
-      }catch(error){errors[type]=safeSearchReason(error);return [];}
+      }catch(error){errors[key]=safeSearchReason(error);return [];}
+    }
+
+    function clinicalCategoryLabel(key){
+      return ({MedicationRequest:"Prescriptions",Condition:"Health conditions",AllergyIntolerance:"Allergies and intolerances",Immunization:"Vaccinations",Observation:"Observations","Observation:vital-signs":"Vital signs and body measurements","Observation:laboratory":"Laboratory results"})[key]||key;
     }
 
     // Display patient demographics and imported clinical resources.
@@ -568,19 +580,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       document.getElementById("signed-out").hidden=true;
       document.getElementById("connection-problem").hidden=true;
       document.getElementById("record").hidden=false;
-      const patient=data.patient,blockedShare=data.epic||data.multi||Object.keys(data.errors||{}).length>0||Object.keys(data.warnings||{}).length>0;
+      const patient=data.patient,blockedShare=!!data.multi;
       document.getElementById("identity").textContent=formatName(patient);
       document.getElementById("patient-avatar").textContent=formatName(patient).trim().slice(0,1).toUpperCase()||"P";
       document.getElementById("source").textContent=data.multi?"2 linked synthetic imports · "+sourceTitle(data.kind)+" currently authorized":"Source: "+sourceTitle(data.kind);
       document.getElementById("health-demographics").textContent=[formatName(patient),patient.birthDate?"Date of birth: "+patient.birthDate:"Date of birth not recorded",formatAge(patient.birthDate),"Recorded administrative gender: "+(patient.gender||"not recorded")].join(" · ");
       const failed=Object.keys(data.errors||{}),warned=Object.keys(data.warnings||{});
-      document.getElementById("health-source-note").textContent=(data.epic?"This Epic connection imports prescriptions only; other clinical information was not requested.":"Other clinical information comes from the current SMART Health IT connection.")+(data.multi?" Medication information below includes both synthetic imports.":"")+(failed.length?" Retrieval failed for: "+failed.join(", ")+". These records are unavailable, not absent.":"")+(warned.length?" Search warnings for: "+warned.join(", ")+". Results may be incomplete.":"");
+      document.getElementById("health-source-note").textContent="Clinical information comes from the current "+sourceTitle(data.kind)+" connection."+(data.multi?" Prescription information includes both synthetic imports.":"")+(failed.length?" Unavailable: "+failed.map(k=>clinicalCategoryLabel(k)+(String(data.errors[k]).match(/^HTTP \d+/)?.[0]?" ("+String(data.errors[k]).match(/^HTTP \d+/)[0]+")":"")).join(", ")+". Check the connection or API permissions and reconnect; unavailable does not mean no records exist.":"")+(warned.length?" Search warnings: "+warned.map(clinicalCategoryLabel).join(", ")+". Results may be incomplete.":"");
       document.getElementById("med-status").textContent=data.medicationWarning?"The sandbox returned a search warning. Imported prescriptions may be incomplete; verify against your source records before confirming schedules.":"";
       document.getElementById("share").disabled=blockedShare;
       document.getElementById("share-picker").hidden=blockedShare;
       document.getElementById("share-link").hidden=true;document.getElementById("share-link").value="";
       document.getElementById("qr").replaceChildren();document.getElementById("qr").style.display="none";
-      document.getElementById("share-status").textContent=data.multi?"Combined-source QR sharing is not yet validated. Remove the earlier import and use a single SMART Health IT connection to demonstrate sharing.":data.epic?"QR sharing is not available for the medication-only Epic connection.":failed.length||Object.keys(data.warnings||{}).length?"Clinical information retrieval was incomplete or returned a search warning; reconnect before sharing.":"";
+      document.getElementById("share-status").textContent=data.multi?"Combined-source QR sharing is not yet validated. Use a single authorized sandbox connection to demonstrate sharing.":failed.length||warned.length?"Some clinical searches were unavailable or returned warnings. You can share selected returned records with an explicit completeness notice; unavailable categories cannot be shared.":"Choose the clinical categories you want to share. Only selected information will be included.";
       renderConnections();
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); });
@@ -1528,19 +1540,40 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       data.results.forEach(o=>{const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);const match=specs.find(([,cs])=>cs.some(x=>codes.includes(x)));const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));buckets.get(match?match[0]:cats.includes("laboratory")?"Laboratory results":cats.includes("vital-signs")?"Other vital signs":"Other observations").push(o);});
       let defs=[["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",getReportedStatements,x=>codeText(x.medicationCodeableConcept)+" · "+(x.note||[]).map(n=>n.text).join("; ")],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine]),["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)]];
       const categoryType={allergies:"AllergyIntolerance",problems:"Condition",immunizations:"Immunization",results:"Observation"};
-      defs=defs.filter(([,key])=>!categoryType[key]||!data.epic&&!data.errors?.[categoryType[key]]);
+      function status(n,k,get){
+        let key=categoryType[k]||(k==="medications"?"MedicationRequest":null);
+        if(data.epic&&k==="results"){
+          if(n==="Other observations")return get().length?((data.warnings?.["Observation:vital-signs"]||data.warnings?.["Observation:laboratory"])?"warning":"available"):"not-requested";
+          key=n==="Laboratory results"?"Observation:laboratory":"Observation:vital-signs";
+        }
+        if(key&&data.errors?.[key])return "unavailable";
+        if(key&&(data.warnings?.[key]||k==="medications"&&data.medicationWarning))return "warning";
+        return "available";
+      }
+      const shareable=([n,k,get])=>{const state=status(n,k,get);return state==="available"||state==="warning"&&get().length>0;};
+      const stateLabel=state=>({unavailable:"Unavailable",warning:"May be incomplete","not-requested":"Not requested"})[state]||"";
       function picker(id,sharing){
         const host=document.getElementById(id);host.replaceChildren();const grid=document.createElement("div");grid.className="health-grid";host.append(grid);const left=document.createElement("div"),right=document.createElement("div");grid.append(left,right);const selected=new Set();
         const heading=document.createElement("h3");heading.textContent=sharing?"Choose what to share":"Choose what to display";left.append(heading);
         const controls=new Map();
+        const available=defs.filter(d=>sharing?shareable(d):!["unavailable","not-requested"].includes(status(...d)));
         function draw(){right.replaceChildren();const h=document.createElement("h3");h.textContent=sharing?"Sharing preview":"Selected health information";right.append(h);if(!selected.size){const p=document.createElement("p");p.textContent="Select one or more categories.";right.append(p);}
-          defs.forEach(([n,key,get,label])=>{if(!selected.has(n))return;const title=document.createElement("h4");title.textContent=n;right.append(title);const rows=get().slice();const date=x=>x.effectiveDateTime||x.effectivePeriod?.end||x.occurrenceDateTime||x.authoredOn||x.recordedDate||"";rows.sort((a,b)=>(Date.parse(date(b))||0)-(Date.parse(date(a))||0));const ul=document.createElement("ul");right.append(ul);if(!rows.length){const li=document.createElement("li");li.textContent="No records returned";ul.append(li);}rows.forEach(x=>{const li=document.createElement("li");li.textContent=label(x)+(date(x)?" · "+date(x).slice(0,10):"");ul.append(li);});});}
+          defs.forEach(([n,key,get,label])=>{if(!selected.has(n))return;const title=document.createElement("h4");title.textContent=n+(status(n,key,get)==="warning"?" · May be incomplete":"");right.append(title);const rows=get().slice();const date=x=>x.effectiveDateTime||x.effectivePeriod?.end||x.occurrenceDateTime||x.authoredOn||x.recordedDate||"";rows.sort((a,b)=>(Date.parse(date(b))||0)-(Date.parse(date(a))||0));const ul=document.createElement("ul");right.append(ul);if(!rows.length){const li=document.createElement("li");li.textContent=status(n,key,get)==="warning"?"No records returned; results may be incomplete.":"No records returned by this search.";ul.append(li);}rows.forEach(x=>{const li=document.createElement("li");li.textContent=label(x)+(date(x)?" · "+date(x).slice(0,10):"");ul.append(li);});});}
         function button(t,fn){const b=document.createElement("button");b.type="button";b.textContent=t;b.className="secondary-action";b.onclick=fn;left.append(b);}
-        button("Select all",()=>{defs.forEach(([n])=>selected.add(n));controls.forEach(i=>i.checked=true);draw();});button("Clear",()=>{selected.clear();controls.forEach(i=>i.checked=false);draw();});
-        defs.forEach(([n])=>{const l=document.createElement("label"),i=document.createElement("input");l.className="choice-inline";i.type="checkbox";l.append(i,document.createTextNode(n));left.append(l);controls.set(n,i);i.onchange=()=>{if(i.checked)selected.add(n);else selected.delete(n);draw();};});
-        if(!data.epic&&!data.errors?.Observation)["Body measurements","Vital signs"].forEach((name,j)=>button("Select "+name.toLowerCase(),()=>{specs.slice(j?3:0,j?8:3).forEach(([n])=>{selected.add(n);controls.get(n).checked=true;});if(j){selected.add("Other vital signs");controls.get("Other vital signs").checked=true;}draw();}));
+        button("Select all",()=>{available.forEach(([n])=>selected.add(n));controls.forEach(i=>i.checked=!i.disabled);draw();});button("Clear",()=>{selected.clear();controls.forEach(i=>i.checked=false);draw();});
+        defs.forEach(d=>{const [n,k,get]=d,state=status(n,k,get);const l=document.createElement("label"),i=document.createElement("input");l.className="choice-inline";i.type="checkbox";i.disabled=!available.includes(d);l.append(i,document.createTextNode(n+(stateLabel(state)?" · "+stateLabel(state):"")));left.append(l);controls.set(n,i);i.onchange=()=>{if(i.disabled)return;if(i.checked)selected.add(n);else selected.delete(n);draw();};});
+        ["Body measurements","Vital signs"].forEach((name,j)=>{const names=specs.slice(j?3:0,j?8:3).map(([n])=>n).concat(j?["Other vital signs"]:[]).filter(n=>!controls.get(n).disabled);if(names.length)button("Select "+name.toLowerCase(),()=>{names.forEach(n=>{selected.add(n);controls.get(n).checked=true;});draw();});});
         button("Refresh preview",draw);draw();
-        if(sharing)selectedShareData=()=>{if(!selected.size){document.getElementById("share-status").textContent="Select at least one category to share.";return null;}const out={patient:data.patient,problems:[],allergies:[],medications:[],reportedStatements:[],immunizations:[],results:[],selectedSections:[]};defs.forEach(([n,k,get])=>{if(selected.has(n)){out[k].push(...get());if(!out.selectedSections.includes(k))out.selectedSections.push(k);}});return out;};
+        if(sharing)selectedShareData=()=>{
+          if(!selected.size){document.getElementById("share-status").textContent="Select at least one available category to share.";return null;}
+          const out={patient:data.patient,problems:[],allergies:[],medications:[],reportedStatements:[],immunizations:[],results:[],selectedSections:[],selectedNames:[],source:sourceTitle(data.kind),importNotes:[]};
+          defs.forEach(d=>{const [n,k,get]=d;if(selected.has(n)&&shareable(d)){out[k].push(...get());out.selectedNames.push(n);if(!out.selectedSections.includes(k))out.selectedSections.push(k);}});
+          if(!out.selectedNames.length){document.getElementById("share-status").textContent="No selected category has available information to share.";return null;}
+          for(const key of Object.keys(data.errors||{}))out.importNotes.push(clinicalCategoryLabel(key)+": unavailable; not included.");
+          for(const key of Object.keys(data.warnings||{}))out.importNotes.push(clinicalCategoryLabel(key)+": search warning; returned records may be incomplete.");
+          if(data.epic)out.importNotes.push("Epic observation searches covered vital signs and laboratory results only.");
+          return out;
+        };
       }
       picker("health-picker",false);picker("share-picker",true);
     }
@@ -1607,7 +1640,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       var payload = {
         url: "https://api.vaxx.link/api/shl/" + shl.id,
         key: key,
-        label: "International Patient Summary"
+        label: "Selected patient summary (demo)"
       };
       var shlink = "shlink:/" + base64url(JSON.stringify(payload));
       var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
@@ -1616,7 +1649,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       box.hidden = false;
       box.value = viewer;
       await drawQr(viewer);
-      status.textContent = "Scan this code, or copy the link. Patient-reported medications included: "+(data.reportedStatements||[]).length+". Generate a new QR after changes.";
+      status.textContent = "Scan this code, or copy the link. Selected summary only; patient-reported medications included: "+(data.reportedStatements||[]).length+". "+(data.importNotes?.length?"Includes retrieval limitations. ":"")+"Generate a new QR after changes.";
     }
 
     // Render the SMART Health Link as a scannable QR code.
@@ -1635,21 +1668,29 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     // Assemble the imported clinical resources into a FHIR document bundle for sharing.
     function ipsBundle(data) {
       var patient = data.patient;
-      var entries = [entry(patient)];
-      var problems = data.problems.map(entry);
-      var allergies = data.allergies.map(entry);
-      var medications = data.medications.concat(data.reportedStatements||[]).map(entry);
-      var immunizations = data.immunizations.map(entry);
-      var results = data.results.map(entry);
+      var patientEntry=entry(patient),entries=[patientEntry];
+      function clinicalEntry(resource){
+        const item=entry(resource),r=item.resource;
+        if(r.subject)r.subject.reference=patientEntry.fullUrl;
+        if(r.patient)r.patient.reference=patientEntry.fullUrl;
+        if(r.resourceType==="MedicationStatement"&&r.informationSource?.reference==="urn:uuid:"+patient.id)r.informationSource.reference=patientEntry.fullUrl;
+        return item;
+      }
+      var problems = data.problems.map(clinicalEntry);
+      var allergies = data.allergies.map(clinicalEntry);
+      var medications = data.medications.concat(data.reportedStatements||[]).map(clinicalEntry);
+      var immunizations = data.immunizations.map(clinicalEntry);
+      var results = data.results.map(clinicalEntry);
       entries = entries.concat(problems, allergies, medications, immunizations, results);
 
       var composition = {
         resourceType: "Composition",
         status: "final",
         type: loinc("60591-5", "Patient summary Document"),
-        subject: { reference: "urn:uuid:" + patient.id },
+        subject: { reference: patientEntry.fullUrl },
         date: new Date().toISOString(),
-        title: "International Patient Summary",
+        title: "Selected patient summary (synthetic demo)",
+        text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml"><p>'+xmlText("Selected returned records only; not a complete clinical record. Source: "+(data.source||"SMART sandbox")+". Categories: "+(data.selectedNames||[]).join(", ")+". "+(data.importNotes||[]).join(" "))+'</p></div>'},
         author: [{ display: "SMART Patient App" }],
         section: [
           section("Problems", "11450-4", problems),
@@ -1664,14 +1705,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       return {
         resourceType: "Bundle",
         type: "document",
+        identifier:{system:"urn:ietf:rfc:3986",value:"urn:uuid:"+crypto.randomUUID()},
         timestamp: new Date().toISOString(),
         entry: entries
       };
     }
 
+    function xmlText(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
     function entry(resource) {
-      if (!resource.id) resource.id = crypto.randomUUID();
-      return { fullUrl: "urn:uuid:" + resource.id, resource: resource };
+      const copy=JSON.parse(JSON.stringify(resource));
+      if (!copy.id) copy.id = crypto.randomUUID();
+      return { fullUrl: "urn:uuid:" + crypto.randomUUID(), resource: copy };
     }
 
     function section(title, code, entries) {

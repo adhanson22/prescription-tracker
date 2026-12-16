@@ -601,34 +601,78 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     }
     // Incomplete structured instructions are not the same as a patient not knowing their regimen.
     // A supported supplemental record can carry a patient-confirmed plan without changing the FHIR order.
+    function calendarDate(year,month,day){
+      const y=Number(year),m=Number(month),d=Number(day);
+      if(!Number.isInteger(y)||y<1900||y>2200||!Number.isInteger(m)||!Number.isInteger(d))return null;
+      const x=new Date(y,m-1,d);if(x.getFullYear()!==y||x.getMonth()!==m-1||x.getDate()!==d)return null;
+      return [String(y),String(m).padStart(2,"0"),String(d).padStart(2,"0")].join("-");
+    }
+    function todayKey(){const d=new Date();return calendarDate(d.getFullYear(),d.getMonth()+1,d.getDate());}
+    function writtenEndDate(text){
+      const value=String(text||"");
+      // Recognize only explicit end-date wording: Epic's US synthetic label format or ISO date.
+      const iso=value.match(/\b(?:until|through)\s+(?:[A-Za-z]{3,9}\s+)?(\d{4})-(\d{2})-(\d{2})\b/i);
+      const us=value.match(/\b(?:until|through)\s+(?:[A-Za-z]{3,9}\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4})\b/i);
+      return iso?calendarDate(iso[1],iso[2],iso[3]):us?calendarDate(us[3],us[1],us[2]):null;
+    }
+    function treatmentEndDate(m){
+      const ds=Array.isArray(m?.dosageInstruction)?m.dosageInstruction:[];
+      if(ds.length!==1)return null;const d=ds[0];
+      const match=String(d.timing?.repeat?.boundsPeriod?.end||"").match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+      const structured=match?calendarDate(match[1],match[2],match[3]):null;
+      return [structured,writtenEndDate(d.text),writtenEndDate(d.patientInstruction)].filter(Boolean).sort()[0]||null;
+    }
+    function recordedTreatmentEnded(m){const end=treatmentEndDate(m);return !!(m.status==="active"&&end&&end<todayKey());}
+    function incompleteTiming(d){
+      if(d.asNeededBoolean===true||d.asNeededCodeableConcept)return false;
+      const t=d.timing?.repeat;
+      return d.asNeededBoolean!==false||!t||!Number.isFinite(t.frequency)||!Number.isFinite(t.period)||!t.periodUnit;
+    }
     function missingImportedDetails(m){
       const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
       if(!ds.length)return true;
       if(ds.length!==1)return false;
       const d=ds[0],q=d.doseAndRate?.[0]?.doseQuantity;
-      return !Number.isFinite(q?.value)||q.value<=0||!(q.unit||q.code)||(!d.asNeededBoolean&&!d.asNeededCodeableConcept&&!d.timing?.repeat);
+      return !Number.isFinite(q?.value)||q.value<=0||!(q.unit||q.code)||!codeText(d.route)||incompleteTiming(d);
+    }
+    // Use an explicit frequency in written instructions only to check the patient's chosen schedule.
+    // Never infer a dose or activate a reminder from free text alone.
+    function writtenDailyFrequency(text){
+      const value=String(text||"").toLowerCase();
+      if(/\b(?:three times daily|three times (?:each|a|per) day|3\s*(?:\(three\)\s*)?times?\s*(?:daily|(?:each|a|per) day))\b/.test(value))return "three";
+      if(/\b(?:twice daily|twice (?:each|a|per) day|two times (?:daily|(?:each|a|per) day)|2\s*(?:\(two\)\s*)?times?\s*(?:daily|(?:each|a|per) day))\b/.test(value))return "twice";
+      if(/\b(?:once (?:daily|(?:each|a|per) day)|one time (?:daily|(?:each|a|per) day)|1\s*(?:\(one\)\s*)?times?\s*(?:daily|(?:each|a|per) day))\b/.test(value))return "daily";
+      return null;
     }
     function supplementProfile(m){
-      if(m.status!=="active"||m.intent!=="order"||!missingImportedDetails(m))return null;
+      if(m.status!=="active"||m.intent!=="order"||recordedTreatmentEnded(m)||!missingImportedDetails(m))return null;
       const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[],d=ds[0]||{},t=d.timing?.repeat||{},q=d.doseAndRate?.[0]?.doseQuantity;
       // Do not create fixed reminders as a workaround for complex, PRN, capped, or conflicting orders.
-      if(ds.length>1||d.asNeededBoolean===true||d.asNeededCodeableConcept||d.additionalInstruction?.length||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime||d.timing?.event?.length||d.timing?.code||d.doseAndRate?.length>1||d.doseAndRate?.some(x=>x.doseRange||x.rateQuantity||x.rateRange||x.rateRatio)||/\b(as needed|prn|taper|while awake|with meals|before meals|after meals|at bedtime)\b/i.test((d.text||"")+" "+(d.patientInstruction||"")))return null;
+      if(ds.length>1||d.asNeededBoolean===true||d.asNeededCodeableConcept||d.additionalInstruction?.length||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime||d.timing?.event?.length||d.timing?.code||d.doseAndRate?.length>1||d.doseAndRate?.some(x=>x.doseRange||x.rateQuantity||x.rateRange||x.rateRatio))return null;
       if(Object.keys(t).some(k=>!["frequency","period","periodUnit","timeOfDay","dayOfWeek","boundsPeriod"].includes(k)))return null;
-      const start=t.boundsPeriod?.start,end=t.boundsPeriod?.end;
+      const start=t.boundsPeriod?.start,end=treatmentEndDate(m)||t.boundsPeriod?.end;
       if((start&&!/^\d{4}-\d{2}-\d{2}$/.test(start))||(end&&!/^\d{4}-\d{2}-\d{2}$/.test(end))||(start&&end&&start>end))return null;
       if((t.timeOfDay||[]).some(v=>!/^([01][0-9]|2[0-3]):[0-5][0-9](:00)?$/.test(v)))return null;
       const times=(t.timeOfDay||[]).map(v=>v.slice(0,5));
-      let frequency="",hours,day;
-      if(Object.keys(t).some(k=>k!=="boundsPeriod")){
+      let frequency="",hours,day,partial=false;
+      const hasTimingFields=["frequency","period","periodUnit"].some(k=>t[k]!==undefined);
+      const completeTimingFields=Number.isFinite(t.frequency)&&Number.isFinite(t.period)&&typeof t.periodUnit==="string";
+      if(completeTimingFields){
         if(t.period===1&&t.periodUnit==="d"&&[1,2,3].includes(t.frequency)&&!t.dayOfWeek?.length&&(!times.length||times.length===t.frequency)&&new Set(times).size===times.length)frequency=({1:"daily",2:"twice",3:"three"})[t.frequency];
         else if(t.period===1&&t.periodUnit==="wk"&&t.frequency===1&&(t.dayOfWeek||[]).length<=1&&(!t.dayOfWeek?.length||["sun","mon","tue","wed","thu","fri","sat"].includes(t.dayOfWeek[0]))&&times.length<=1){frequency="weekly";day=t.dayOfWeek?.[0];}
         else if(t.frequency===1&&t.periodUnit==="h"&&Number.isInteger(t.period)&&t.period>0&&t.period<=24&&24%t.period===0&&!times.length&&!t.dayOfWeek?.length){frequency="interval";hours=t.period;}
         else return null;
+      }else if(hasTimingFields||times.length||t.dayOfWeek?.length){
+        // Accept only incomplete, simple daily-like timing. The patient explicitly chooses frequency;
+        // no frequency or schedule is derived solely from the presence of timeOfDay.
+        if(t.dayOfWeek?.length||t.periodUnit!==undefined&&t.periodUnit!=="d"||t.period!==undefined&&t.period!==1||t.frequency!==undefined&&![1,2,3].includes(t.frequency)||times.length>3||new Set(times).size!==times.length)return null;
+        partial=true;
       }
       const written=[d.text,d.patientInstruction].filter(Boolean).join(" — ");
-      const textHours=written.match(/every\s+(\d+)\s*hours?\b/i);
-      if(textHours&&frequency&&(frequency!=="interval"||Number(textHours[1])!==hours))return null;
-      return {frequency,hours,day,times,start,end,amount:Number.isFinite(q?.value)&&q.value>0?q.value:null,unit:q?.unit||q?.code||"",route:codeText(d.route)||"",written,textHours:textHours?Number(textHours[1]):null};
+      const textHours=written.match(/every\s+(\d+)\s*hours?\b/i),textDaily=writtenDailyFrequency(written);
+      if(textHours&&frequency&&(frequency!=="interval"||Number(textHours[1])!==hours)||textDaily&&frequency&&textDaily!==frequency)return null;
+      if(partial&&t.frequency&&textDaily&&({daily:1,twice:2,three:3}[textDaily]!==t.frequency))return null;
+      return {frequency,hours,day,times,start,end,partial,partialFrequency:t.frequency,amount:Number.isFinite(q?.value)&&q.value>0?q.value:null,unit:q?.unit||q?.code||"",route:codeText(d.route)||"",written,textHours:textHours?Number(textHours[1]):null,textDaily};
     }
 
     // Keeps demo decisions and administration events in memory for this signed-in patient only.
@@ -777,7 +821,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const confirmed=currentConfirmed();
         const discrepancies=meds.filter(m=>historical(m)&&["Taking","Unsure"].includes(reviews.get(m))||m.status==="active"&&reviews.get(m)==="Not taking");
         if(discrepancies.length||reported.length){const panel=add(dashboard,"section","","med-card");add(panel,"h3","Patient-reported medications and discrepancies");discrepancies.forEach(m=>add(panel,"p",medicationName(m)+" — EHR: "+m.status+"; patient: "+reviews.get(m)+". Historical order remains unchanged; "+(reported.some(x=>x.sourceOrderId===m.id&&reviews.get(x)==="Taking")?"separate patient-reported schedule based on confirmed current instructions.":"no reminders from the historical order.")));reported.forEach(m=>add(panel,"p",medicationName(m)+" — Patient reported; schedule based on your confirmed instructions."));}
-        const paused=meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&!historical(m)&&(needsAction(m)||reviews.get(m)==="Unsure"||!reviews.has(m)||reviews.get(m)==="Taking"&&!plans.has(m)));
+        const paused=meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&(!historical(m)||recordedTreatmentEnded(m))&&(needsAction(m)||reviews.get(m)==="Unsure"||!reviews.has(m)||reviews.get(m)==="Taking"&&!plans.has(m)));
         if(paused.length)add(dashboard,"p",new Set(paused.map(m=>duplicateOrder(m)?keyFor(m):m)).size+" medication issues or unconfirmed items — review in Manage medications.","issue-warning");
         const now=Date.now();
         function entries(day){
@@ -927,9 +971,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       }
       finish.onclick=()=>{if(!form.hidden&&manual.open&&(supplementTarget||name.value.trim())&&!window.confirm("View the calendar without saving this unfinished medication? Your draft will remain in My Medications."))return;showSchedule();};
       // Prioritize unresolved prescription issues above current medications; collapse history only.
-      const historical=m=>["completed","stopped","cancelled"].includes(m.status);
+      const historical=m=>["completed","stopped","cancelled"].includes(m.status)||recordedTreatmentEnded(m);
       const duplicateOrder=m=>m.status==="active"&&(groups.get(keyFor(m))||[]).length>1;
-      const needsAction=m=>!m.patientReported&&!historical(m)&&(m.status!=="active"||duplicateOrder(m)||crossIssues.has(m)||missingImportedDetails(m));
+      const needsAction=m=>!m.patientReported&&(recordedTreatmentEnded(m)||!historical(m)&&(m.status!=="active"||duplicateOrder(m)||crossIssues.has(m)||missingImportedDetails(m)));
       function visibleGroup(title,count){
         const group=document.createElement("section");
         const heading=document.createElement("h3");heading.textContent=title+" ("+count+")";group.append(heading);root.append(group);return group;
@@ -937,11 +981,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const actionRoot=visibleGroup("Action required",new Set(meds.filter(needsAction).map(m=>duplicateOrder(m)?"duplicate:"+keyFor(m):m)).size);
       actionRoot.hidden=!meds.some(needsAction);
       const guidance=document.createElement("p");guidance.textContent="Automatic reminders from incomplete or unresolved imported orders are paused. If you already know the current instructions for an eligible prescription, enter and confirm a separate patient-reported schedule. Clarify unknown or conflicting information with your physician or pharmacist; do not change treatment based on the app.";actionRoot.append(guidance);
-      const current=m=>m.status==="active"&&!needsAction(m);
+      const current=m=>m.status==="active"&&!historical(m)&&!needsAction(m);
       const activeRoot=visibleGroup("Current medications",meds.filter(current).length);
       if(!meds.some(current)){const p=document.createElement("p");p.textContent="No current prescriptions without flagged issues returned.";activeRoot.append(p);}
       const historyRoot=document.createElement("details");
-      const historyHeading=document.createElement("summary");historyHeading.textContent="Previous prescriptions — review if still taking ("+meds.filter(historical).length+")";historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.style.marginTop="1rem";historyRoot.hidden=false;historyRoot.open=true;if(!meds.some(historical)){const p=document.createElement("p");p.textContent="No previous prescriptions returned by this connection.";historyRoot.append(p);}
+      const historyHeading=document.createElement("summary");historyHeading.textContent="Previous prescriptions — review if still taking ("+meds.filter(m=>historical(m)&&!needsAction(m)).length+")";historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.style.marginTop="1rem";historyRoot.hidden=false;historyRoot.open=true;if(!meds.some(historical)){const p=document.createElement("p");p.textContent="No previous prescriptions returned by this connection.";historyRoot.append(p);}
       // Local patient-reported schedules are not EHR orders and never modify imported resources.
       const manual=document.createElement("details"),ms=document.createElement("summary");manual.className="manual-entry";ms.textContent="My added medications and supplements";manual.append(ms);root.append(manual);
       const form=document.createElement("form");manual.append(form);
@@ -995,7 +1039,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!order)return;
         const ui=linkedStatus.get(order),r=reported.find(x=>x.sourceOrderId===order.id);
         if(!ui)return;
-        ui.button.textContent=r?"Edit my confirmed instructions & schedule":"Enter my known instructions & set reminders";
+        ui.button.textContent=r?"Edit my confirmed instructions & schedule":historical(order)?"Enter my confirmed current instructions & set reminders":"Enter my known instructions & set reminders";
         if(!r){ui.message.textContent="No patient-reported schedule added. Your EHR record is unchanged.";return;}
         const p=plans.get(r),taking=reviews.get(r)==="Taking";
         ui.message.textContent=(taking?"Patient-reported schedule saved: ":"Patient-reported schedule paused: ")+(p?.prn?"No fixed reminders; record actual use only.":p?.times().map(fmt).join(", ")+" · starting "+p?.start)+(r.verificationSource?" · Patient reports checking with/from "+r.verificationSource:"")+". Original EHR record remains unchanged.";
@@ -1007,7 +1051,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(profile?.end&&profile.end<today){window.alert("The imported treatment period has ended. Confirm current instructions with your care team before creating a new schedule.");return;}
         resetEntry();supplementTarget=target;editingReport=existing;activeProfile=profile;
         name.value=medicationName(target);name.readOnly=true;category.value="Prescription medication";category.disabled=true;syncCategory();
-        freq.value="";verification.value="";entryIntro.textContent="Enter only instructions you already know from your current label or have confirmed with your physician or pharmacist. This creates or updates a patient-reported reminder schedule, not the EHR prescription.";
+        freq.value="";verification.value="";entryIntro.textContent=historical(target)?"This imported prescription is historical or has an ended treatment period. Enter your CURRENT instructions and select your reminder time after confirming current use with your physician or pharmacist. Old instructions are shown on the original card, but are not assumed to still be current.":"Enter only instructions you already know from your current label or have confirmed with your physician or pharmacist. This creates or updates a patient-reported reminder schedule, not the EHR prescription.";
         if(existing){
           const d=existing.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity,details=existing.reportedDetails||{};
           dose.value=q?.value??"";selectKnown(unit,q?.unit||q?.code);strength.value=existing.strength||"";selectKnown(route,codeText(d?.route));provider.value=existing.provider||"";instructions.value=d?.text||"";
@@ -1021,7 +1065,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           if(profile.frequency){freq.value=profile.frequency;freq.disabled=true;}
           if(profile.hours){interval.value=profile.hours;interval.readOnly=true;}
           if(profile.day){weekday.value=profile.day;weekday.disabled=true;}
-          [t1,t2,t3].forEach((input,i)=>{if(profile.times[i]){input.value=profile.times[i];input.readOnly=true;}});
+          [t1,t2,t3].forEach((input,i)=>{if(profile.times[i]){if(!existing||!profile.partial)input.value=profile.times[i];input.readOnly=!profile.partial;}});
           if(profile.start){start.min=profile.start;if(start.value<profile.start)start.value=profile.start;}
           if(profile.end){start.max=profile.end;end.max=profile.end;if(!end.value||end.value>profile.end)end.value=profile.end;}
         }
@@ -1064,7 +1108,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         e.preventDefault();const f=freq.value,n=Number(dose.value),h=Number(interval.value),target=supplementTarget,previous=editingReport,profile=activeProfile;
         const fail=t=>{feedback.textContent=t;feedback.className="issue-warning";feedback.scrollIntoView({block:"nearest"});};
         if(target&&(crossIssues.has(target)||duplicateOrder(target)))return fail("Verify overlapping or conflicting prescriptions before adding reminders.");
-        if(target&&historical(target)&&(!historyVerified.checked||reviews.get(target)!=="Taking"))return fail("Confirm current use and instructions with your healthcare provider or pharmacist.");
+        if(target&&historical(target)&&(!historyVerified.checked||reviews.get(target)!=="Taking"||!["Physician","Pharmacist"].includes(verification.value)))return fail("Confirm current use and instructions with your physician or pharmacist and select that confirmation source.");
         if(target&&!historical(target)&&!profile)return fail("This prescription requires review before making a patient-reported schedule.");
         if(target&&!verification.value)return fail("Select where you confirmed the known instructions.");
         if(!categoryValues.includes(category.value))return fail("Choose the medication or supplement type.");
@@ -1078,12 +1122,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         let times=f==="manual"?[]:[t1.value,...(f==="twice"||f==="three"?[t2.value]:[]),...(f==="three"?[t3.value]:[])];
         if(f!=="manual"&&(!start.value||end.value&&end.value<start.value||times.some(t=>!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t))||new Set(times).size!==times.length))return fail("Enter a valid start date and distinct reminder times.");
         if(profile){
-          if(profile.frequency&&f!==profile.frequency||profile.hours&&h!==profile.hours||profile.day&&weekday.value!==profile.day||profile.times.some((t,i)=>times[i]!==t)||profile.amount!=null&&n!==profile.amount||profile.unit&&unit.value!==profile.unit||profile.route&&route.value!==profile.route)return fail("Keep the recorded prescription details unchanged. Ask your clinician or pharmacist about any conflicting instructions.");
+          if(profile.frequency&&f!==profile.frequency||profile.hours&&h!==profile.hours||profile.day&&weekday.value!==profile.day||!profile.partial&&profile.times.some((t,i)=>times[i]!==t)||profile.amount!=null&&n!==profile.amount||profile.unit&&unit.value!==profile.unit||profile.route&&route.value!==profile.route)return fail("Keep the recorded prescription details unchanged. Ask your clinician or pharmacist about any conflicting instructions.");
           if(f!=="manual"&&(profile.start&&start.value<profile.start||profile.end&&(!end.value||end.value>profile.end||start.value>profile.end)))return fail("The reminder dates must stay within the recorded treatment period.");
           if(profile.textHours&&f!=="manual"&&(f!=="interval"||h!==profile.textHours))return fail("The reminder interval does not match the recorded written instructions.");
+          if(profile.textDaily&&f!=="manual"&&f!==profile.textDaily)return fail("The reminder frequency does not match the recorded written instructions.");
+          if(profile.partial&&f!=="manual"){
+            if(!["daily","twice","three"].includes(f)||profile.partialFrequency&&({daily:1,twice:2,three:3}[f]!==profile.partialFrequency)||profile.times.length&&times.length!==profile.times.length)return fail("Select a daily reminder frequency consistent with the available timing details. Verify any conflicting information with your clinician.");
+            if(profile.times.some((t,i)=>times[i]!==t)&&!["Physician","Pharmacist"].includes(verification.value))return fail("The original record includes a clock time. Select the recorded time or confirm a different reminder time with your physician or pharmacist.");
+          }
         }
-        const written=instructions.value.trim(),reportedHours=written.match(/every\s+(\d+)\s*hours?\b/i);
-        if(target&&f!=="manual"&&(/\b(as needed|prn|taper|while awake|with meals|before meals|after meals|at bedtime)\b/i.test(written)||reportedHours&&(f!=="interval"||h!==Number(reportedHours[1]))))return fail("This demo cannot create fixed reminders from these complex or conflicting instructions. Choose no fixed schedule if appropriate or clarify the instructions.");
+        const written=instructions.value.trim(),reportedHours=written.match(/every\s+(\d+)\s*hours?\b/i),reportedDaily=writtenDailyFrequency(written);
+        const reportedEnd=writtenEndDate(written);
+        if(target&&f!=="manual"&&reportedEnd&&(!end.value||end.value>reportedEnd||start.value>reportedEnd))return fail("The entered instructions include a treatment end date. Keep the reminder within that period or enter newly confirmed current instructions.");
+        if(target&&f!=="manual"&&(/\b(as needed|prn|taper|while awake|with meals|before meals|after meals|at bedtime)\b/i.test(written)||reportedHours&&(f!=="interval"||h!==Number(reportedHours[1]))||reportedDaily&&f!==reportedDaily))return fail("This demo cannot create fixed reminders from these complex or conflicting instructions. Choose no fixed schedule if appropriate or clarify the instructions.");
         if(f==="interval"){if(!Number.isInteger(h)||h<1||h>24||24%h!==0)return fail("This demo supports fixed hourly intervals that divide 24 evenly. Other intervals require a different scheduling method.");const [hh,mm]=t1.value.split(":").map(Number);times=Array.from({length:24/h},(_,i)=>String((hh+i*h)%24).padStart(2,"0")+":"+String(mm).padStart(2,"0"));}
         const m={id:previous?.id||restoringReportId||"reported-"+crypto.randomUUID(),patientReported:true,reportedCategory:category.value,sourceOrderId:target?.id,reportedSourceLabel:target?sourceOf(target)?.label:undefined,verificationSource:target?verification.value:undefined,status:"active",medicationCodeableConcept:{text:name.value.trim()},strength:strength.value,provider:provider.value,reportedDetails:{frequency:f,hours:h,weekday:weekday.value,first:t1.value,second:t2.value,third:t3.value,start:start.value,end:end.value},dosageInstruction:[{text:written||"Patient-selected reminder; detailed instructions not recorded.",...(route.value?{route:{text:route.value}}:{}),...(dose.value||unit.value?{doseAndRate:[{doseQuantity:{...(dose.value?{value:n}:{}),...(unit.value?{unit:unit.value}:{})}}]}:{})}]};
         const plan=f==="manual"?{prn:true}:{times:()=>times.slice().sort(),start:start.value,end:end.value||undefined,...(f==="weekly"?{days:[weekday.value]}:{}),...(f==="interval"?{intervalHours:h,anchor:{date:start.value,time:t1.value}}:{})};
@@ -1114,7 +1165,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=medicationName(m)+" — Potential duplicate ("+groups.get(k).length+" matching prescriptions). Verify with your physician or pharmacist before enabling reminders.";panel.append(warning);actionRoot.append(panel);const grid=document.createElement("div");grid.className="duplicate-grid";panel.append(grid);duplicatePanels.set(k,grid);
           }
           duplicatePanels.get(k).append(card);
-        }else (historical(m)?historyRoot:needsAction(m)?actionRoot:activeRoot).append(card);
+        }else (needsAction(m)?actionRoot:historical(m)?historyRoot:activeRoot).append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         node("h3",duplicateOrder(m)?"Prescription "+(groups.get(keyFor(m)).indexOf(m)+1):medicationName(m));
         node("p","Record status: "+(m.status||"unknown")+" · FHIR MedicationRequest");
@@ -1140,10 +1191,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const period=ds[0]?.timing?.repeat?.boundsPeriod;
         if(period?.start||period?.end)node("p","Prescribed treatment period: "+(period.start||"Not recorded")+" to "+(period.end||"Not recorded"));
         if(historical(m)){
-          node("p","Stop date not established by this record. Historical instructions are not current dosing advice.");
+          if(recordedTreatmentEnded(m)){node("p","Action required: The imported record is marked active, but its documented treatment period ended on "+treatmentEndDate(m)+". Reminders are paused until current use and instructions are confirmed.").className="issue-warning";}
+          else node("p","This is a historical prescription. Historical instructions are not current dosing advice.");
           const field=node("fieldset",""),legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";field.append(legend);const choices=document.createElement("div");choices.className="history-choices";field.append(choices);
           const feedback=node("p","");feedback.className="issue-warning";
-          const resume=node("button","Enter my confirmed current medication instructions");resume.type="button";resume.className="secondary-action";resume.hidden=true;resume.onclick=()=>{if(crossIssues.has(m)){feedback.textContent="Verify the cross-source discrepancy before entering current instructions.";return;}openSupplement(m,card,null,reported.find(x=>x.sourceOrderId===m.id)||null);};
+          const resume=node("button","Enter my confirmed current instructions & set reminders");resume.type="button";resume.className="secondary-action";resume.hidden=true;resume.onclick=()=>{if(crossIssues.has(m)){feedback.textContent="Verify the cross-source discrepancy before entering current instructions.";return;}openSupplement(m,card,null,reported.find(x=>x.sourceOrderId===m.id)||null);};
            const historyStatus=node("p","No patient-reported schedule added. Original EHR record remains unchanged.");historyStatus.className="muted";historyStatus.setAttribute("role","status");linkedStatus.set(m,{button:resume,message:historyStatus,host:card});
            const historyRadios=new Map();
           reviewControls.set(m,value=>{historyRadios.forEach((r,k)=>r.checked=k===value);resume.hidden=value!=="Taking"||crossIssues.has(m);});
@@ -1157,7 +1209,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const d=ds[0], t=d?.timing?.repeat;
         const prn=ds.some(x=>x.asNeededBoolean===true||!!x.asNeededCodeableConcept);
         const simple=!duplicate&&m.status==="active"&&m.intent==="order"&&ds.length===1&&d.asNeededBoolean===false&&t?.frequency===1&&t.periodUnit==="h"&&Number.isFinite(t.period)&&t.period>0&&t.period<=24&&Object.keys(t).every(k=>["frequency","period","periodUnit"].includes(k))&&!d.maxDosePerPeriod&&!d.maxDosePerAdministration&&!d.maxDosePerLifetime&&!d.additionalInstruction?.length&&!d.timing?.code&&!d.timing?.event?.length;
-        node("p",prn?"As needed — no automatic dose reminders.":simple?"Choose a starting reminder time consistent with your prescription.":t?.period===1&&t?.periodUnit==="d"&&t?.frequency===2&&!t?.timeOfDay?.length?"Your prescription specifies twice daily. Please select two daily reminder times.":t?.timeOfDay?.length?"Prescription includes specific reminder times.":"Schedule requires review; no automatic interval inferred.");
+        node("p",prn?"As needed — no automatic dose reminders.":simple?"Choose a starting reminder time consistent with your prescription.":t?.period===1&&t?.periodUnit==="d"&&t?.frequency===2&&!t?.timeOfDay?.length?"Your prescription specifies twice daily. Please select two daily reminder times.":t?.timeOfDay?.length&&!incompleteTiming(d)?"Prescription includes specific reminder times.":"Reminder timing is incomplete or needs review. Confirm the current instructions to set a reminder.");
         // Record patient review choices locally, separate from the source FHIR order.
         const label=node("fieldset","");const legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";label.append(legend);
         // Native radio controls provide keyboard navigation and one clear selection.
@@ -1211,7 +1263,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           }
           plans.set(m,p);reminderNode("p","Included in calendar medication list. Record actual doses to track the prescribed waiting period; no recurring reminders.");return;
         }
-        if(!supported||d.asNeededBoolean!==false||!t||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime)return;
+        if(!supported||d.asNeededBoolean!==false||!t||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime){if(!prn&&!profile&&!duplicateOrder(m)&&!crossIssues.has(m))reminderNode("p","Automatic timing is not supported for this order. Confirm current instructions with your clinician or pharmacist.").className="issue-warning";return;}
         const allowed=["frequency","period","periodUnit","timeOfDay","dayOfWeek","boundsPeriod","count"];
         if(Object.keys(t).some(k=>!allowed.includes(k))){reminderNode("p","Additional timing restrictions require clarification; automatic scheduling is paused.").className="issue-warning";return;}
         // Conservative demo check for explicit numeric interval conflicts in written instructions.
@@ -1221,7 +1273,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(/\b(with meals|before meals|after meals|at bedtime|while awake|taper)\b/i.test(written)){reminderNode("p","Special timing instructions require review; automatic scheduling is paused.").className="issue-warning";return;}
         const validTime=v=>/^([01][0-9]|2[0-3]):[0-5][0-9](:00)?$/.test(v);
         const imported=(t.timeOfDay||[]).map(v=>String(v));
-        const plan={start:t.boundsPeriod?.start,end:t.boundsPeriod?.end};
+        const plan={start:t.boundsPeriod?.start,end:treatmentEndDate(m)||t.boundsPeriod?.end};
         if((plan.start&&!/^\d{4}-\d{2}-\d{2}$/.test(plan.start))||(plan.end&&!/^\d{4}-\d{2}-\d{2}$/.test(plan.end)))return;
         if(t.count&&(!plan.start||!plan.end))return;
         if(t.period===1&&t.periodUnit==="d"&&!t.dayOfWeek?.length&&imported.length===t.frequency&&imported.every(validTime)){

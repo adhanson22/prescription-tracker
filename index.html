@@ -191,6 +191,23 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .sound-volume{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.sound-volume input[type="range"]{width:min(220px,65vw);padding:0}.save-demo-panel{background:#fff;border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:14px 16px}.save-demo-panel p{margin:6px 0}.save-demo-panel button{margin-top:6px}
 
 .reconciliation-actions{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.reconciliation-buttons{display:flex;flex-wrap:wrap;gap:8px}.discrepancy-panel{padding:12px;margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#f8fbfc}.discrepancy-panel label{display:block;margin:8px 0}.discrepancy-panel input,.discrepancy-panel select,.discrepancy-panel textarea{display:block;max-width:100%;width:100%;margin-top:5px}.discrepancy-panel textarea{min-height:90px}.discrepancy-panel button{margin:5px 8px 5px 0}.reconciliation-actions h4{margin:4px 0}
+
+/* Medication status comparison: chart facts and patient reports are separate. */
+.med-status-summary{margin:12px 0 14px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.med-status-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line)}
+.med-status-cell{background:#f5f9f8;padding:13px 14px;min-width:0}
+.med-status-caption{display:block;font-size:.8rem;color:var(--muted);font-weight:650;margin-bottom:6px;line-height:1.3}
+.med-status-value{display:inline-block;border-radius:7px;padding:3px 8px;max-width:100%;overflow-wrap:anywhere;font-size:.92rem;font-weight:700;line-height:1.4;background:#e9eff2;color:#3c5562}
+.med-status-value.status-positive{background:#dff1e7;color:#16633e}
+.med-status-value.status-caution{background:#fff0d9;color:#835110}
+.med-status-value.status-neutral{background:#e9eff2;color:#3c5562}
+.med-status-reminder{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 9px;padding:10px 14px;border-top:1px solid var(--line)}
+.med-status-reminder strong{font-size:.92rem;color:#315e65}
+.med-status-reminder strong.status-caution{color:#835110}
+.med-status-reminder strong.status-positive{color:#16633e}
+.med-status-reminder-detail{font-size:.84rem;color:var(--muted)}
+.med-status-note{display:block;padding:0 14px 11px;color:var(--muted);font-size:.8rem}
+@media(max-width:400px){.med-status-cell{padding:11px 9px}.med-status-caption{font-size:.75rem}.med-status-value{font-size:.83rem;padding:3px 6px}.med-status-reminder,.med-status-note{padding-left:10px;padding-right:10px}}
 </style>
 </head>
 <body>
@@ -996,7 +1013,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const manual=document.createElement("details"),ms=document.createElement("summary");manual.className="manual-entry";ms.textContent="My added medications and supplements";manual.append(ms);root.append(manual);
       const form=document.createElement("form");manual.append(form);
       const entryIntro=document.createElement("p");entryIntro.className="muted";form.append(entryIntro);
-      const linkedStatus=new Map(),reviewControls=new Map(),reportRows=new Map(),discrepancyControls=new Map();
+      const linkedStatus=new Map(),reviewControls=new Map(),reportRows=new Map(),discrepancyControls=new Map(),cardStatuses=new Map();
       function field(title,type="text"){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const i=document.createElement("input");i.type=type;if(type==="checkbox"){l.className="choice-inline";l.prepend(i);}else l.append(i);form.append(l);return i;}
       function choice(title,values){const l=document.createElement("label");l.textContent=title+" ";l.style.display="block";const s=document.createElement("select");values.forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;s.append(o);});l.append(s);form.append(l);return s;}
       let supplementTarget=null,editingReport=null,activeProfile=null;
@@ -1042,8 +1059,51 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       function hasDoseRecords(m){
         return [...doseEvents.keys()].some(k=>k.split("|")[1]===m.id)||(prnHistory.get(m)||[]).length>0||(manualHistory.get(m)||[]).length>0;
       }
+      function statusLabel(value){return String(value||"unknown").replace(/-/g," ").replace(/^./,x=>x.toUpperCase());}
+      function addCardStatus(order,card){
+        const make=(parent,tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;parent.append(el);return el;};
+        const panel=make(card,"div","med-status-summary");panel.setAttribute("aria-label","Prescription and patient-reported status");
+        const columns=make(panel,"div","med-status-columns");
+        const ehr=make(columns,"div","med-status-cell");make(ehr,"span","med-status-caption","EHR prescription status");
+        make(ehr,"strong","med-status-value "+(order.status==="active"?"status-positive":["stopped","cancelled","on-hold","entered-in-error"].includes(order.status)?"status-caution":"status-neutral"),statusLabel(order.status));
+        const patient=make(columns,"div","med-status-cell");make(patient,"span","med-status-caption","Patient-reported status");
+        const patientValue=make(patient,"strong","med-status-value status-neutral","Not reviewed");patientValue.setAttribute("aria-live","polite");
+        const reminder=make(panel,"div","med-status-reminder");reminder.setAttribute("role","status");
+        const reminderValue=make(reminder,"strong","status-caution","Reminders paused"),reminderDetail=make(reminder,"span","med-status-reminder-detail","Review current use.");
+        make(panel,"small","med-status-note","The original prescription remains unchanged.");
+        cardStatuses.set(order,{patientValue,reminderValue,reminderDetail});
+      }
+      // Display only existing review/plan state; this comparison never changes medication or reminder data.
+      function refreshCardStatus(order){
+        const ui=cardStatuses.get(order);if(!ui)return;
+        const review=reviews.get(order)||"Not reviewed",linked=reported.find(x=>x.sourceOrderId===order.id);
+        let title="Reminders paused",detail="Review current use.",tone="status-caution";
+        if(review==="Not taking")detail="You report not taking this medication.";
+        else if(review==="Unsure")detail="Confirm current use before enabling reminders.";
+        else if(review==="Taking"){
+          const source=linked||order,plan=plans.get(source);
+          if(!currentConfirmed().includes(source)||needsAction(source)){
+            if(!linked&&discrepancyReports.get(order)?.status==="open")detail="Discrepancy awaiting review; confirm a separate schedule.";
+            else if(!linked&&(crossIssues.has(order)||duplicateOrder(order)))detail="Possible conflicting or overlapping prescriptions.";
+            else if(!linked&&historical(order))detail="Confirm current instructions for a separate schedule.";
+            else if(linked)detail="The patient-reported schedule is paused.";
+            else detail="Confirm current instructions and timing.";
+          }else if(!plan)detail="Confirm current instructions and timing.";
+          else if(plan.prn){title="As-needed tracking";detail="No fixed dose reminders.";tone="status-neutral";}
+          else if(plan.end&&plan.end<dateKey(new Date())){title="Schedule ended";detail="Review current instructions before creating a new schedule.";tone="status-neutral";}
+          else if(typeof plan.times!=="function"||!plan.times().length)detail="Enter all required reminder times.";
+          else {title="Schedule set";tone="status-positive";detail=(linked?"Patient-reported schedule. ":"")+(plan.start&&plan.start>dateKey(new Date())?"Starts "+plan.start+". ":"")+(prefs.enabled?"Alerts require the open app.":"Alerts can be enabled in Alert Center.");}
+        }
+        if(ui.patientValue.textContent!==review)ui.patientValue.textContent=review;
+        ui.patientValue.className="med-status-value "+(review==="Taking"?"status-positive":review==="Not taking"||review==="Unsure"?"status-caution":"status-neutral");
+        if(ui.reminderValue.textContent!==title)ui.reminderValue.textContent=title;
+        ui.reminderValue.className=tone;
+        if(ui.reminderDetail.textContent!==detail)ui.reminderDetail.textContent=detail;
+      }
+      function refreshAllCardStatuses(){cardStatuses.forEach((_,order)=>refreshCardStatus(order));}
       function updateLinked(order){
         if(!order)return;
+        refreshCardStatus(order);
         const ui=linkedStatus.get(order),r=reported.find(x=>x.sourceOrderId===order.id);
         if(!ui)return;
         ui.button.textContent=r?"Edit my confirmed instructions & schedule":historical(order)?"Enter my confirmed current instructions & set reminders":missingImportedDetails(order)?"Enter my known instructions & set reminders":"Set my reminder schedule";
@@ -1098,7 +1158,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(key==="share")shareWorkspace.open=true;
         navButtons.forEach((b,k)=>b.setAttribute("aria-current",k===key?"page":"false"));
       }
-      function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=false;if(key!=="add"&&!supplementTarget){form.hidden=true;manual.open=true;nextActions.hidden=false;}setupStatus.textContent="Review prescriptions and reminder times.";}
+      function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=false;refreshAllCardStatuses();if(key!=="add"&&!supplementTarget){form.hidden=true;manual.open=true;nextActions.hidden=false;}setupStatus.textContent="Review prescriptions and reminder times.";}
       function openAdd(){
         if(supplementTarget){if(!window.confirm("Leave the unfinished confirmed-instructions entry? Unsaved changes will be discarded."))return;resetEntry();}
         openMedications("add");manual.open=true;form.hidden=false;nextActions.hidden=true;entryIntro.textContent="Enter a new medication or supplement that is not already listed in My Medications.";feedback.textContent="";feedback.className="";manual.scrollIntoView({block:"start"});name.focus();setupStatus.textContent="Choose the type, enter the known instructions and set a schedule.";
@@ -1228,6 +1288,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           summaryLine.className=report?.status==="open"?"issue-warning":"muted";resolveReport.hidden=!report||report.status!=="open";
           if(report){issue.value=report.type;details.value=report.details||"";}
           if(!contactPanel.hidden)prepareDefaultMessage();
+          refreshCardStatus(m);
         }
         discrepancyControls.set(m,refreshReport);refreshReport();
       }
@@ -1245,8 +1306,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         }else (needsAction(m)?actionRoot:historical(m)?historyRoot:activeRoot).append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         node("h3",duplicateOrder(m)?"Prescription "+(groups.get(keyFor(m)).indexOf(m)+1):medicationName(m));
-        node("p","Record status: "+(m.status||"unknown")+" · FHIR MedicationRequest");
         node("span",sourceLabel(m)).className="source-tag";
+        addCardStatus(m,card);
         if(crossIssues.has(m))node("p",crossIssues.get(m)==="status"?"Possible cross-source status discrepancy — verify which prescription is current.":"Possible cross-source medication overlap — verify with your pharmacist or healthcare provider.").className="issue-warning";
         const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
         // Missing instructions are a safety flag, not a reason to invent a dose.
@@ -1260,7 +1321,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const t=d.timing?.repeat;
           const info=node("div","");info.className="rx-info";
           const frequency=t?.frequency===1&&t?.periodUnit==="h"?"Every "+t.period+" hours":t?.period===1&&t?.periodUnit==="d"?({1:"Once daily",2:"Twice daily",3:"Three times daily"}[t.frequency]||t.frequency+" times daily"):t?.period===1&&t?.periodUnit==="wk"&&t.frequency===1?"Once weekly":t?.frequency&&t?.period?t.frequency+" per "+t.period+" "+t.periodUnit:"Not fully structured";
-          [["Dosage",q?.value!=null?q.value+" "+(q.unit||q.code||""):"Not recorded"],["Route",codeText(d.route)||"Not recorded"],["Frequency",frequency],["Status",m.status||"Unknown"]].forEach(([k,v])=>{const row=document.createElement("div"),label=document.createElement("span"),value=document.createElement("strong");label.textContent=k;value.textContent=v;row.append(label,value);info.append(row);});
+          [["Dosage",q?.value!=null?q.value+" "+(q.unit||q.code||""):"Not recorded"],["Route",codeText(d.route)||"Not recorded"],["Frequency",frequency]].forEach(([k,v])=>{const row=document.createElement("div"),label=document.createElement("span"),value=document.createElement("strong");label.textContent=k;value.textContent=v;row.append(label,value);info.append(row);});
           node("p",d.text||"Original text not recorded");
         });
         if(m.authoredOn)node("p","Prescription written: "+m.authoredOn);
@@ -1382,8 +1443,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           storageEnabled=true;storageBlocked=false;persistState();
         }else{if(window.confirm("Turn off saving and remove the saved fictional setup from this browser? Current session entries will remain."))eraseSaved();else remember.checked=true;}
       };
-      root.onchange=()=>persistState();
-      root.oninput=e=>{if(e.target===wake||e.target===bed||[...planControls.values()].some(inputs=>inputs.includes(e.target)))persistState();};
+      root.onchange=()=>{refreshAllCardStatuses();persistState();};
+      root.oninput=e=>{if(e.target===wake||e.target===bed||[...planControls.values()].some(inputs=>inputs.includes(e.target))){refreshAllCardStatuses();persistState();}};
       function restoreReport(r){
         if(!r||typeof r.id!=="string"||!/^reported-[a-f0-9-]+$/i.test(r.id)||reported.some(x=>x.id===r.id)||!r.patientReported||!r.reportedDetails||!categoryValues.includes(r.reportedCategory))return false;
         const target=r.sourceOrderId?meds.find(m=>m.id===r.sourceOrderId):null;
@@ -1433,7 +1494,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         }catch(e){storageEnabled=false;storageBlocked=true;remember.checked=false;prefs.enabled=false;reviews.clear();for(const m of meds){reviewControls.get(m)?.("Not reviewed");updateLinked(m);}saveNotice.textContent="Saved setup could not be fully restored. All reminders remain paused; review before using this demo.";}
         finally{restoringState=false;restoringReportId=null;resetEntry();form.hidden=true;nextActions.hidden=false;}
       }
-      restoreState();
+      restoreState();refreshAllCardStatuses();
     }
 
     // Group records while preserving individual dated history.

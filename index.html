@@ -150,6 +150,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .calendar-event{background:#f5f8f7;color:var(--ink);border-radius:9px;border-left:4px solid #7fa99a;padding:10px;margin:4px 0;line-height:1.5;overflow-wrap:anywhere}
 .calendar-event.scheduled,.daily-list .calendar-event.scheduled{background:#edf6fa;border-left-color:#3d88a5}
 .calendar-event.taken,.daily-list .calendar-event.taken{background:#e8f5ed;border-left-color:#3c9771}
+.calendar-event.earlier,.daily-list .calendar-event.earlier{background:#f3f5f4;border-left-color:#a5b5af}
+.calendar-adjustment-notice{background:#ebf7f1;color:#155b4e;border:1px solid #8ec5b5;border-radius:10px;padding:10px 13px;margin:10px 0;font-weight:600}
+.interval-preview{color:#155b4e;font-weight:600;margin:8px 0}
 .calendar-event.eligible{background:#fff5df;border-left-color:#b4863d}
 .calendar-event strong{display:block;font-size:.92rem;margin-bottom:3px}
 .event-status{display:inline-flex;width:max-content;max-width:100%;align-items:center;border-radius:99px;margin:0 0 6px;background:white;color:#37657b;padding:3px 8px;font-size:.73rem;font-weight:720;line-height:1.35}
@@ -773,9 +776,26 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       // Calendar state and simulated administration history stay local to this session.
       const prnHistory=new Map();
       const manualHistory=new Map();
-      let selectedDay=new Date(),calendarMode="day";
+      let selectedDay=new Date(),calendarMode="day",scheduleFeedback="";
       const clock=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
       const shift=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+      const displayMoment=at=>{const d=new Date(at);return d.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})+" at "+fmt(clock(d));};
+      // Re-anchor an explicitly confirmed fixed-hour reminder from the latest actual dose.
+      // Keep original occurrences through the actual administration (or selected due time if early).
+      function proposedIntervalChange(m,p,due,at){
+        const step=p.intervalHours*3600000,changes=intervalChanges.get(m)||[],latest=changes[changes.length-1];
+        if(!Number.isFinite(at)||at>Date.now())return {error:"Enter an actual administration time that is not in the future."};
+        if(p.start&&dateKey(new Date(at))<p.start||p.end&&dateKey(new Date(at))>p.end)return {error:"The actual administration date is outside this reminder's treatment period. Review the recorded instructions."};
+        if(at+step<=due)return {error:"The actual dose time is more than one interval before this selected reminder. Choose the appropriate earlier reminder."};
+        if(latest&&due<=latest.cutoff)return {error:"This is an earlier reminder. Record its history without changing the later adjusted schedule."};
+        const records=[...doseEvents].filter(([k])=>k.split("|")[1]===m.id);
+        if(records.some(([,v])=>v>=at))return {error:"A dose is already recorded at or after this time. Review the recorded history before changing future reminders."};
+        if(records.some(([,v])=>at-v<step))return {error:"A previously recorded dose is within the stated interval. Review the required spacing with your clinician or pharmacist before adjusting reminders. You can still record the actual time without changing the schedule."};
+        const cutoff=Math.max(due,at);
+        if(records.some(([k])=>{const [date,,time]=k.split("|");return new Date(date+"T"+time).getTime()>cutoff;}))return {error:"Another recorded occurrence is beyond the proposed adjustment. Review the recorded history first."};
+        return {due,cutoff,actual:at,next:at+step,late:at-due>=step};
+      }
+      function intervalPreview(p,change){return p.end&&dateKey(new Date(change.next))>p.end?"No additional reminders within the recorded treatment period.":"First recalculated reminder: "+displayMoment(change.next)+".";}
       // Only calculate eligibility for explicitly supported PRN orders with matching units.
       function eligibility(p,history,now){
         if(!history.length)return null;
@@ -813,7 +833,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const now=Date.now(),day=new Date(now);
         [shift(day,-1),day,shift(day,1)].flatMap(d=>entrySource(d).map(e=>({e,d}))).forEach(({e,d})=>{
           if(e.kind!=="scheduled"&&e.kind!=="eligible")return;
-          if(e.kind==="scheduled"&&doseEvents.has(e.key)||e.kind==="eligible"&&!prefs.prn)return;
+          if(e.kind==="scheduled"&&(doseEvents.has(e.key)||e.earlier)||e.kind==="eligible"&&!prefs.prn)return;
           if(e.kind==="eligible"){const p=plans.get(e.m),history=prnHistory.get(e.m)||[];if(!p?.interval||history.some((at,i)=>i>0&&at-history[i-1]<p.interval||history.filter(x=>x>at-p.window&&x<=at).length*p.dose>p.max))return;}
           const due=e.kind==="eligible"?e.at:e.dueAt??new Date(dateKey(d)+"T"+e.time).getTime();
           const base=e.kind==="eligible"?e.m.id+"|prn|"+due:e.key;
@@ -828,6 +848,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const add=(parent,tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||"";if(cls)e.className=cls;parent.append(e);return e;};
         const btn=(parent,txt,fn)=>{const e=add(parent,"button",txt,"secondary-action");e.type="button";e.onclick=fn;return e;};
         const header=add(dashboard,"div","","calendar-nav");add(header,"h2","My medication calendar");
+        if(scheduleFeedback){const notice=add(dashboard,"p",scheduleFeedback,"calendar-adjustment-notice");notice.setAttribute("role","status");}
         const settings=add(dashboard,"fieldset","","notification-settings");settings.hidden=true;
         btn(header,"🔔 Notifications",()=>{settings.hidden=!settings.hidden;});
         add(settings,"legend","Notification preferences");
@@ -881,7 +902,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const changes=intervalChanges.get(m)||[];
             const original=p.times();
             const dayStart=new Date(date+"T00:00").getTime(),dayEnd=shift(new Date(dayStart),1).getTime();
-            const emit=(time,at)=>{const key=date+"|"+m.id+"|"+time;out.push({m,time,kind:"scheduled",key,...(at!==undefined?{dueAt:at}:{})});};
+            const emit=(time,at)=>{const key=date+"|"+m.id+"|"+time,due=at??new Date(date+"T"+time).getTime();const earlier=!!changes.length&&due<=changes[changes.length-1].cutoff&&!doseEvents.has(key);out.push({m,time,kind:"scheduled",key,earlier,...(at!==undefined?{dueAt:at}:{})});};
             (change&&date>=change.from?[change.time]:original).filter(time=>!p.anchor||date>p.anchor.date||date===p.anchor.date&&time>=p.anchor.time).forEach(time=>{const at=new Date(date+"T"+time).getTime();if(!changes.length||at<=changes[0].cutoff)emit(time);});
             changes.forEach((ch,i)=>{const end=Math.min(dayEnd,changes[i+1]?changes[i+1].cutoff+1:Infinity);const step=p.intervalHours*3600000;let at=ch.actual+step;at+=Math.max(0,Math.ceil((dayStart-at)/step))*step;for(;at<end;at+=step)if(at>ch.cutoff)emit(clock(new Date(at)),at);});
           });
@@ -892,8 +913,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
         const all=days.map(entries);
         if(calendarMode==="day"){
-          const scheduled=all[0].filter(e=>e.kind==="scheduled"),count=scheduled.filter(e=>doseEvents.has(e.key)).length;
-          const next=scheduled.find(e=>!doseEvents.has(e.key)&&new Date(dateKey(start)+"T"+e.time).getTime()>=Date.now());
+          const scheduled=all[0].filter(e=>e.kind==="scheduled"&&!e.earlier),count=scheduled.filter(e=>doseEvents.has(e.key)).length;
+          const next=scheduled.find(e=>!e.earlier&&!doseEvents.has(e.key)&&(e.dueAt??new Date(dateKey(start)+"T"+e.time).getTime())>=Date.now());
           const metrics=add(dashboard,"div","","schedule-metrics");
           const tile=(label,value,subtitle,extra="")=>{const card=add(metrics,"section","","metric-card "+extra);add(card,"p",label,"metric-label");add(card,"p",value,"metric-value");add(card,"p",subtitle,"metric-sub");return card;};
           tile("Scheduled reminders",String(scheduled.length),"For the selected date");
@@ -933,11 +954,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const row=add(body,"tr");add(row,"th",fmt(slot));
           all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>calendarMode==="day"?e.time===slot:e.time.slice(0,2)===slot.slice(0,2)).forEach(e=>{
             const recorded=e.kind==="scheduled"&&doseEvents.has(e.key);
-            const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"taken":"scheduled"));
-            add(item,"span",e.kind==="eligible"?"Waiting-period marker":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"Recorded":"Scheduled","event-status");
+            const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"taken":e.earlier?"earlier":"scheduled"));
+            add(item,"span",e.kind==="eligible"?"Waiting-period marker":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"Recorded":e.earlier?"Earlier reminder · not recorded":"Scheduled","event-status");
             add(item,"div",sourceLabel(e.m),"source-tag");
             add(item,"strong",(calendarMode==="day"?"":fmt(e.time)+" · ")+medicationName(e.m)+(e.m.patientReported?" · Patient reported":""));
             add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"||e.kind==="actual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():(()=>{const d=e.m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity;return [q?.value!=null?String(q.value):"",q?.unit||q?.code||"",codeText(d?.route)||""].filter(Boolean).join(" ")||"Scheduled reminder";})());
+            if(e.earlier)add(item,"div","Previous reminder retained for history. No active alert; not marked as taken or missed.","muted");
             if(e.m.patientReported&&e.m.dosageInstruction?.[0]?.text)add(item,"div","Reported instructions: "+e.m.dosageInstruction[0].text);
             if(e.m.patientReported&&e.m.verificationSource)add(item,"div","Patient reports checking: "+e.m.verificationSource,"muted");
             // Correct a local administration record without altering the source prescription.
@@ -957,25 +979,45 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
                   else {if((intervalChanges.get(e.m)||[]).some(ch=>ch.key===e.key)){feedback.textContent="Undo this adjusted dose before correcting its time so the schedule can be recalculated.";return;}map.set(e.key,at);if(weeklyChanges.get(e.m)?.key===e.key)weeklyChanges.delete(e.m);}
                   selectedDay=new Date(at);showSchedule();
                 });
-                btn(editor,"Undo recorded dose",()=>{if(!window.confirm("Remove this accidental demo administration record?"))return;if(isList)map.set(e.m,(map.get(e.m)||[]).filter(x=>x!==old));else {const changes=intervalChanges.get(e.m)||[];const idx=changes.findIndex(ch=>ch.key===e.key);if(idx>=0&&idx!==changes.length-1){feedback.textContent="Undo later schedule adjustments first.";return;}if(idx>=0)intervalChanges.set(e.m,changes.slice(0,idx));map.delete(e.key);if(weeklyChanges.get(e.m)?.key===e.key)weeklyChanges.delete(e.m);}showSchedule();});
+                btn(editor,"Undo recorded dose",()=>{if(!window.confirm("Remove this accidental demo administration record?"))return;if(isList)map.set(e.m,(map.get(e.m)||[]).filter(x=>x!==old));else {const changes=intervalChanges.get(e.m)||[];const idx=changes.findIndex(ch=>ch.key===e.key);if(idx>=0&&idx!==changes.length-1){feedback.textContent="Undo later schedule adjustments first.";return;}if(idx>=0){intervalChanges.set(e.m,changes.slice(0,idx));scheduleFeedback="Recorded dose removed; remaining interval reminders recalculated.";}map.delete(e.key);if(weeklyChanges.get(e.m)?.key===e.key)weeklyChanges.delete(e.m);}if(e.m.sourceOrderId)updateLinked(meds.find(m=>m.id===e.m.sourceOrderId));showSchedule();});
                 btn(editor,"Cancel",()=>editor.remove());
               });
             }
             if(e.kind==="scheduled"&&!recorded){
-              btn(item,"Record dose taken",()=>{
+              btn(item,e.earlier?"Record earlier dose (history only)":"Record dose taken",()=>{
                 if(item.querySelector(".dose-editor"))return;
                 const editor=add(item,"div","","dose-editor"),label=add(editor,"label","Actual date and time ");const input=add(label,"input");input.type="datetime-local";input.value=dateKey(new Date())+"T"+clock(new Date());
                 const p=plans.get(e.m),weekly=p?.days?.length===1&&p.times().length===1,interval=Number.isFinite(p?.intervalHours)&&p.intervalHours>0;
                 const feedback=add(editor,"p","Record what already happened, not a future administration.");
                 let adjust,permission;
-                if(weekly||interval){const l=add(editor,"label",interval?"Adjust future reminders to every "+p.intervalHours+" hours from the actual administration time ":"Move future weekly reminders to the actual administration day and time ");adjust=add(l,"input");adjust.type="checkbox";l.className="choice-inline";l.prepend(adjust);const q=add(editor,"label","My clinician or current prescription permits this change and I have checked the required spacing between doses ");permission=add(q,"input");permission.type="checkbox";q.className="choice-inline";q.prepend(permission);}
+                const due=e.dueAt??new Date(dateKey(days[i])+"T"+e.time).getTime();
+                if(e.earlier)input.value="";
+                if(interval&&!e.earlier){btn(editor,"Use current time",()=>{input.value=dateKey(new Date())+"T"+clock(new Date());if(permission)permission.checked=false;refreshPreview();});}
+                const preview=add(editor,"p","","interval-preview");preview.hidden=true;preview.setAttribute("role","status");
+                function refreshPreview(){
+                  preview.hidden=!interval||!adjust?.checked;
+                  if(preview.hidden)return;
+                  const change=proposedIntervalChange(e.m,p,due,new Date(input.value).getTime());
+                  preview.textContent=change.error||intervalPreview(p,change)+(change.late?" Earlier unrecorded reminders will remain in the history; they will not be marked taken or missed.":"");
+                }
+                if((weekly||interval)&&!e.earlier){
+                  const l=add(editor,"label",interval?"Adjust future reminders to every "+p.intervalHours+" hours from the actual administration time ":"Move future weekly reminders to the actual administration day and time ");adjust=add(l,"input");adjust.type="checkbox";l.className="choice-inline";l.prepend(adjust);
+                  const q=add(editor,"label",interval?"My clinician or current prescription permits this change, I checked required spacing, and this is my latest actual dose ":"My clinician or current prescription permits this change and I have checked the required spacing between doses ");permission=add(q,"input");permission.type="checkbox";q.className="choice-inline";q.prepend(permission);
+                  adjust.onchange=refreshPreview;input.oninput=()=>{permission.checked=false;refreshPreview();};
+                }
                 btn(editor,"Save recorded dose",()=>{
                   const at=new Date(input.value).getTime();if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter an actual administration time that is not in the future.";return;}
                   if([...doseEvents].some(([k,v])=>k.split("|")[1]===e.m.id&&v===at)){feedback.textContent="This administration is already recorded.";return;}
                   if(adjust?.checked&&!permission.checked){feedback.textContent="Confirm that your current instructions permit changing the reminder schedule.";return;}
-                  if(adjust?.checked&&interval){const cutoff=e.dueAt??new Date(dateKey(days[i])+"T"+e.time).getTime();const step=p.intervalHours*3600000;const changes=intervalChanges.get(e.m)||[];if(at+step<=cutoff||Math.abs(at-cutoff)>=step||changes.some(ch=>ch.cutoff>=cutoff)||[...doseEvents].some(([k,v])=>k.split("|")[1]===e.m.id&&v>=at)){feedback.textContent="This change conflicts with another recorded dose or scheduled interval. Review the correct occurrence and instructions.";return;}intervalChanges.set(e.m,[...changes,{key:e.key,cutoff,actual:at}]);}
+                  if(e.earlier){const changes=intervalChanges.get(e.m)||[],latest=changes[changes.length-1];if(latest&&at>=latest.actual){feedback.textContent="For a dose taken at or after the latest adjustment, use a current reminder instead. This entry is for earlier history only.";return;}}
+                  if(adjust?.checked&&interval){
+                    const change=proposedIntervalChange(e.m,p,due,at);
+                    if(change.error){feedback.textContent=change.error;return;}
+                    intervalChanges.set(e.m,[...(intervalChanges.get(e.m)||[]),{key:e.key,due:change.due,cutoff:change.cutoff,actual:at}]);
+                    scheduleFeedback=medicationName(e.m)+": dose recorded at "+displayMoment(at)+". Future reminders recalculated every "+p.intervalHours+" hours. "+intervalPreview(p,change);
+                  }else scheduleFeedback="";
                   if(adjust?.checked&&weekly){if(weeklyChanges.has(e.m)){feedback.textContent="This demo supports one weekly schedule change per medication. Undo the previous change before changing again.";return;}const actual=new Date(at),next=shift(actual,7);if(dateKey(next)<=dateKey(days[i])){feedback.textContent="This dose is too far from the selected scheduled occurrence for this demo. Select the correct occurrence.";return;}weeklyChanges.set(e.m,{key:e.key,from:dateKey(days[i]),start:dateKey(next),day:actual.getDay(),time:clock(actual)});}
-                  doseEvents.set(e.key,at);selectedDay=new Date(at);calendarMode="day";showSchedule();
+                  doseEvents.set(e.key,at);if(e.m.sourceOrderId)updateLinked(meds.find(m=>m.id===e.m.sourceOrderId));selectedDay=new Date(at);calendarMode="day";showSchedule();
                 });
                 btn(editor,"Cancel",()=>editor.remove());
               });
@@ -1137,7 +1179,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         ui.button.textContent=r?"Edit my confirmed instructions & schedule":historical(order)?"Enter my confirmed current instructions & set reminders":missingImportedDetails(order)?"Enter my known instructions & set reminders":"Set my reminder schedule";
         if(!r){ui.message.textContent="No patient-reported schedule added. Your EHR record is unchanged.";return;}
         const p=plans.get(r),taking=reviews.get(r)==="Taking";
-        ui.message.textContent=(taking?"Patient-reported schedule saved: ":"Patient-reported schedule paused: ")+(p?.prn?"No fixed reminders; record actual use only.":p?.times().map(fmt).join(", ")+" · starting "+p?.start)+(r.verificationSource?" · Patient reports checking with/from "+r.verificationSource:"")+". Original EHR record remains unchanged.";
+        const adjustment=(intervalChanges.get(r)||[]).slice(-1)[0];
+        ui.message.textContent=(taking?"Patient-reported schedule saved: ":"Patient-reported schedule paused: ")+(p?.prn?"No fixed reminders; record actual use only.":adjustment?"Every "+p.intervalHours+" hours from "+displayMoment(adjustment.actual)+" · see updated calendar":p?.times().map(fmt).join(", ")+" · starting "+p?.start)+(r.verificationSource?" · Patient reports checking with/from "+r.verificationSource:"")+". Original EHR record remains unchanged.";
       }
       function openSupplement(target,host,profile=null,existing=null){
         if(existing&&hasDoseRecords(existing)){feedback.textContent="This demo cannot revise a schedule with recorded doses without affecting its history. Recorded administrations are preserved. Review changes with your care team.";const ui=linkedStatus.get(target);if(ui)ui.message.textContent=feedback.textContent;return;}
@@ -1413,7 +1456,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const reminderFields=document.createElement("div");reminderFields.hidden=true;
         select.addEventListener("change",()=>{reminderFields.hidden=select.value!=="Taking";});
         // Generate fixed reminder times only for supported structured prescriptions.
-        // Never infer a dose or shift the schedule after a recorded administration.
+        // Never infer a dose; interval reminders can shift only through a separate confirmed calendar action.
         select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);reported.filter(x=>x.sourceOrderId===m.id).forEach(x=>reviews.set(x,select.value==="Taking"?"Taking":"Not taking"));updateLinked(m);});
         card.append(reminderFields);
          const profile=!duplicateOrder(m)&&!crossIssues.has(m)?supplementProfile(m):null;
@@ -1532,7 +1575,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           for(const row of Array.isArray(data.doseEvents)?data.doseEvents:[]){if(!Array.isArray(row)||typeof row[0]!=="string"||!validActual(row[1]))continue;const [date,id,time,...extra]=row[0].split("|");if(!extra.length&&validDate(date)&&validClock(time)&&lookup(id))doseEvents.set(row[0],row[1]);}
           for(const [key,map] of [["prnHistory",prnHistory],["manualHistory",manualHistory]])for(const row of Array.isArray(data[key])?data[key]:[]){if(!Array.isArray(row)||!Array.isArray(row[1]))continue;const m=lookup(row[0]);if(m)map.set(m,[...new Set(row[1].filter(validActual))].sort((a,b)=>a-b));}
           for(const row of Array.isArray(data.weeklyChanges)?data.weeklyChanges:[]){if(!Array.isArray(row))continue;const m=lookup(row[0]),ch=row[1];if(m&&plans.get(m)?.days?.length===1&&ch&&doseEvents.has(ch.key)&&validDate(ch.from)&&validDate(ch.start)&&ch.start>ch.from&&validClock(ch.time)&&Number.isInteger(ch.day)&&ch.day>=0&&ch.day<=6)weeklyChanges.set(m,ch);}
-          for(const row of Array.isArray(data.intervalChanges)?data.intervalChanges:[]){if(!Array.isArray(row))continue;const m=lookup(row[0]),step=plans.get(m)?.intervalHours*3600000;if(!m||!step||!Array.isArray(row[1]))continue;const changes=row[1].filter(ch=>ch&&doseEvents.get(ch.key)===ch.actual&&validActual(ch.actual)&&Number.isFinite(ch.cutoff)&&Math.abs(ch.actual-ch.cutoff)<step&&ch.actual+step>ch.cutoff);if(changes.every((ch,i)=>!i||ch.cutoff>changes[i-1].cutoff))intervalChanges.set(m,changes);}
+          for(const row of Array.isArray(data.intervalChanges)?data.intervalChanges:[]){if(!Array.isArray(row))continue;const m=lookup(row[0]),step=plans.get(m)?.intervalHours*3600000;if(!m||!step||!Array.isArray(row[1]))continue;const changes=row[1].filter(ch=>ch&&doseEvents.get(ch.key)===ch.actual&&validActual(ch.actual)&&Number.isFinite(ch.cutoff)&&Math.abs(ch.actual-ch.cutoff)<step&&ch.actual+step>ch.cutoff&&(ch.due===undefined||Number.isFinite(ch.due)&&ch.cutoff===Math.max(ch.due,ch.actual)));if(changes.every((ch,i)=>!i||ch.cutoff>changes[i-1].cutoff))intervalChanges.set(m,changes);}
+          for(const m of meds)updateLinked(m);
           selectedDay=new Date();calendarMode="day";restoredDemo=true;
           storageEnabled=skipped===0;storageBlocked=skipped>0;remember.checked=storageEnabled;
           saveNotice.textContent=skipped?"Some saved entries could not be safely restored. They remain in the previous saved setup; review before replacing it.":"Saved fictional setup restored. Re-enable reminders in Alert Center to resume alerts.";

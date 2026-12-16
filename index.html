@@ -306,7 +306,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     function snapshot(data){
       const p=data.patient;
       return {kind:data.kind,base:data.base,patient:{resourceType:"Patient",id:p.id,name:p.name||[],birthDate:p.birthDate,gender:p.gender},
-        medications:data.medications,importedAt:data.importedAt};
+        medications:data.medications,medicationWarning:!!data.warnings?.MedicationRequest,importedAt:data.importedAt};
     }
     function validSnapshot(x){
       return x&&sandboxKind(x.base)===x.kind&&typeof x.patient?.id==="string"&&Array.isArray(x.medications)&&Number.isFinite(x.importedAt)&&Date.now()-x.importedAt>=0&&Date.now()-x.importedAt<LINKED_MAX_MS;
@@ -352,7 +352,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         sourceMetadata.set(view,{kind:src.kind,label:sourceTitle(src.kind),recordId:original.id||"Not recorded",base:src.base,importedAt:src.importedAt});
         return view;
       }));
-      summary={...incoming,medications,multi};
+      summary={...incoming,medications,multi,medicationWarning:sources.some(src=>src.medicationWarning)};
       if(linkedExpiryTimer)clearTimeout(linkedExpiryTimer);
       showSummary(summary);
       if(multi){
@@ -442,7 +442,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     });
 
     document.getElementById("share").addEventListener("click", function () {
-      const selected=selectedShareData();if (!summary || summary.epic || summary.multi || Object.keys(summary.errors||{}).length || !selected || !confirm("Share only the selected synthetic clinical categories plus patient identity using the public demo service? Do not share real patient data.")) return;
+      const selected=selectedShareData();if (!summary || summary.epic || summary.multi || (Object.keys(summary.errors||{}).length||Object.keys(summary.warnings||{}).length) || !selected || !confirm("Share only the selected synthetic clinical categories plus patient identity using the public demo service? Do not share real patient data.")) return;
       createHealthLink(selected).catch(function (error) {
         document.getElementById("share-status").textContent = error.message || String(error);
       });
@@ -453,37 +453,90 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     async function loadSummary(client) {
       const id=client.patient.id,base=client.state.serverUrl,kind=sandboxKind(base);
       if(!id||!kind)throw new Error("No authorized synthetic sandbox patient context was returned.");
-      const errors={},epic=kind==="epic";
+      const errors={},warnings={},epic=kind==="epic";
       const types=epic?["MedicationRequest"]:["MedicationRequest","Condition","AllergyIntolerance","Immunization","Observation"];
-      const [patient,...rows]=await Promise.all([client.patient.read(),...types.map(t=>search(client,t,id,errors))]);
+      const [patient,...rows]=await Promise.all([client.patient.read(),...types.map(t=>search(client,t,id,errors,warnings))]);
       if(patient?.resourceType!=="Patient"||patient.id!==id)throw new Error("The returned Patient resource does not match the authorized patient context.");
-      if(errors.MedicationRequest)throw new Error("Medication import failed. No source was linked; reconnect to retry.");
+      if(errors.MedicationRequest)throw new Error(sourceTitle(kind)+" medication import failed. "+errors.MedicationRequest+" No new source was linked. Reconnect to retry.");
       const result=Object.fromEntries(types.map((t,i)=>[t,rows[i]]));
-      return {patient,medications:result.MedicationRequest,problems:result.Condition||[],allergies:result.AllergyIntolerance||[],immunizations:result.Immunization||[],results:result.Observation||[],epic,kind,base,errors,importedAt:Date.now()};
+      return {patient,medications:result.MedicationRequest,problems:result.Condition||[],allergies:result.AllergyIntolerance||[],immunizations:result.Immunization||[],results:result.Observation||[],epic,kind,base,errors,warnings,importedAt:Date.now()};
     }
+    // Handle relative references and same-server absolute URLs; never match by name alone.
     function medicationSubjectMatches(m,id,base){
       const r=m?.subject?.reference;
-      if(typeof r!=="string")return false;
-      if(/^Patient\//.test(r))return r.match(/^Patient\/([^/]+)(?:\/_history\/[^/]+)?$/)?.[1]===id;
+      if(typeof r!=="string"||!r||typeof id!=="string"||!id)return false;
+      if(/^Patient\//.test(r))return r.match(/^Patient\/([^/?#]+)(?:\/_history\/[^/?#]+)?$/)?.[1]===id;
       try{
-        const received=new URL(r),authorized=new URL(base);
-        const root=authorized.pathname.replace(/\/$/,"");
-        if(received.origin===authorized.origin&&received.pathname.startsWith(root+"/Patient/"))
-          return received.pathname.slice(root.length+1).match(/^Patient\/([^/]+)(?:\/_history\/[^/]+)?$/)?.[1]===id;
+        const authorized=new URL(base),root=authorized.pathname.replace(/\/$/,"");
+        const received=new URL(r,authorized.href.endsWith("/")?authorized.href:authorized.href+"/");
+        if(received.search||received.hash||received.username||received.password)return false;
+        const epic=sandboxKind(base)==="epic";
+        // Epic's IIS endpoint path can have different capitalization; preserve case of the logical patient ID.
+        const prefix=root+"/Patient/",path=received.pathname;
+        const prefixMatches=epic?path.slice(0,prefix.length).toLowerCase()===prefix.toLowerCase():path.startsWith(prefix);
+        if(received.origin===authorized.origin&&prefixMatches)
+          return path.slice(prefix.length).match(/^([^/]+)(?:\/_history\/[^/]+)?$/)?.[1]===id;
         // SMART simulator may return an absolute reference to its underlying R4 sandbox.
         if(sandboxKind(base)==="smart"&&received.origin==="https://r4.smarthealthit.org")
-          return received.pathname.match(/^\/Patient\/([^/]+)(?:\/_history\/[^/]+)?$/)?.[1]===id;
+          return path.match(/^\/Patient\/([^/]+)(?:\/_history\/[^/]+)?$/)?.[1]===id;
       }catch(_){}
       return false;
     }
-    async function search(client,type,patientId,errors){
+    const searchFailure=message=>Object.assign(new Error(message),{safeSearchFailure:true});
+    function safeSearchReason(error){
+      if(error?.safeSearchFailure)return error.message;
+      const raw=error?.response?.status??error?.status??error?.statusCode;
+      const status=Number(raw);
+      if(status===401)return "HTTP 401: the authorization expired or was rejected.";
+      if(status===403)return "HTTP 403: the sandbox denied permission to read medication requests. Check the registered API permissions and sign in again.";
+      if(status===400)return "HTTP 400: the sandbox rejected the medication search request.";
+      if(status===404)return "HTTP 404: the requested resource endpoint was not found.";
+      if(status===429)return "HTTP 429: the sandbox is rate limiting requests. Try again later.";
+      if(Number.isInteger(status)&&status>=500&&status<=599)return "HTTP "+status+": the sandbox reported a server error.";
+      if(Number.isInteger(status)&&status>=100&&status<=599)return "HTTP "+status+": the request did not complete successfully.";
+      return "The sandbox request did not complete. Check the network connection or authorization, then retry.";
+    }
+    // FHIR search Bundles may contain informational OperationOutcome entries and included resources.
+    // Validate each match; never interpret an error outcome or malformed result as an empty medication list.
+    function normalizeSearchResponse(response,type){
+      let warning=false;const rows=[];
+      function outcome(r){
+        const issues=r?.issue;
+        if(!Array.isArray(issues)||!issues.length||issues.some(i=>!["information","warning"].includes(i?.severity)))throw searchFailure("The FHIR server returned an unsuccessful OperationOutcome.");
+        if(issues.some(i=>i.severity==="warning"))warning=true;
+      }
+      function resource(r,mode){
+        if(!r||typeof r!=="object")throw searchFailure("The FHIR response contained an invalid search entry.");
+        if(r.resourceType==="OperationOutcome"){outcome(r);return;}
+        if(mode==="include")return;
+        if(mode==="outcome"||r.resourceType!==type)throw searchFailure("The FHIR response contained an unexpected resource type.");
+        rows.push(r);
+      }
+      function page(bundle){
+        if(bundle.resourceType!=="Bundle"||bundle.type!=="searchset"||bundle.entry!==undefined&&!Array.isArray(bundle.entry))throw searchFailure("The FHIR server did not return a valid search Bundle.");
+        (bundle.entry||[]).forEach(e=>resource(e?.resource,e?.search?.mode));
+      }
+      if(Array.isArray(response)){
+        if(response.length&&response.every(x=>x?.resourceType==="Bundle"))response.forEach(page);
+        else response.forEach(r=>resource(r));
+      }else if(response?.resourceType==="Bundle")page(response);
+      else if(response?.resourceType==="OperationOutcome"){
+        outcome(response);throw searchFailure("The FHIR server returned an OperationOutcome instead of a search Bundle.");
+      }else throw searchFailure("The FHIR server returned an unexpected search response.");
+      return {rows,warning};
+    }
+    async function search(client,type,patientId,errors,warnings={}){
       try{
-        const response=await client.request(type+"?patient="+encodeURIComponent(patientId),{pageLimit:0,flat:true});
-        const rows=Array.isArray(response)?response:response?.resourceType==="Bundle"?(response.entry||[]).map(e=>e.resource).filter(Boolean):null;
-        if(!rows||rows.some(x=>x.resourceType!==type))throw new Error("Unexpected FHIR search response.");
-        if(type==="MedicationRequest"&&rows.some(m=>!medicationSubjectMatches(m,patientId,client.state.serverUrl)))throw new Error("A returned prescription lacks the authorized patient reference.");
+        // Keep Bundle search metadata when the SDK follows pagination. Offline mock arrays are accepted too.
+        const response=await client.request(type+"?patient="+encodeURIComponent(patientId),{pageLimit:0,flat:false});
+        const {rows,warning}=normalizeSearchResponse(response,type);
+        if(type==="MedicationRequest"){
+          if(rows.some(m=>typeof m.subject?.reference!=="string"||!m.subject.reference))throw searchFailure("A prescription did not include a verifiable patient reference.");
+          if(rows.some(m=>!medicationSubjectMatches(m,patientId,client.state.serverUrl)))throw searchFailure("A prescription reference did not match the authorized patient and sandbox. Import was paused for safety.");
+        }
+        if(warning)warnings[type]=true;
         return rows;
-      }catch(error){errors[type]=true;return [];}
+      }catch(error){errors[type]=safeSearchReason(error);return [];}
     }
 
     // Display patient demographics and imported clinical resources.
@@ -491,19 +544,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       document.getElementById("signed-out").hidden=true;
       document.getElementById("connection-problem").hidden=true;
       document.getElementById("record").hidden=false;
-      const patient=data.patient,blockedShare=data.epic||data.multi||Object.keys(data.errors||{}).length>0;
+      const patient=data.patient,blockedShare=data.epic||data.multi||Object.keys(data.errors||{}).length>0||Object.keys(data.warnings||{}).length>0;
       document.getElementById("identity").textContent=formatName(patient);
       document.getElementById("patient-avatar").textContent=formatName(patient).trim().slice(0,1).toUpperCase()||"P";
       document.getElementById("source").textContent=data.multi?"2 linked synthetic imports · "+sourceTitle(data.kind)+" currently authorized":"Source: "+sourceTitle(data.kind);
       document.getElementById("health-demographics").textContent=[formatName(patient),patient.birthDate?"Date of birth: "+patient.birthDate:"Date of birth not recorded",formatAge(patient.birthDate),"Recorded administrative gender: "+(patient.gender||"not recorded")].join(" · ");
-      const failed=Object.keys(data.errors||{});
-      document.getElementById("health-source-note").textContent=(data.epic?"This Epic connection imports prescriptions only; other clinical information was not requested.":"Other clinical information comes from the current SMART Health IT connection.")+(data.multi?" Medication information below includes both synthetic imports.":"")+(failed.length?" Retrieval failed for: "+failed.join(", ")+". These records are unavailable, not absent.":"");
-      document.getElementById("med-status").textContent="";
+      const failed=Object.keys(data.errors||{}),warned=Object.keys(data.warnings||{});
+      document.getElementById("health-source-note").textContent=(data.epic?"This Epic connection imports prescriptions only; other clinical information was not requested.":"Other clinical information comes from the current SMART Health IT connection.")+(data.multi?" Medication information below includes both synthetic imports.":"")+(failed.length?" Retrieval failed for: "+failed.join(", ")+". These records are unavailable, not absent.":"")+(warned.length?" Search warnings for: "+warned.join(", ")+". Results may be incomplete.":"");
+      document.getElementById("med-status").textContent=data.medicationWarning?"The sandbox returned a search warning. Imported prescriptions may be incomplete; verify against your source records before confirming schedules.":"";
       document.getElementById("share").disabled=blockedShare;
       document.getElementById("share-picker").hidden=blockedShare;
       document.getElementById("share-link").hidden=true;document.getElementById("share-link").value="";
       document.getElementById("qr").replaceChildren();document.getElementById("qr").style.display="none";
-      document.getElementById("share-status").textContent=data.multi?"Combined-source QR sharing is not yet validated. Remove the earlier import and use a single SMART Health IT connection to demonstrate sharing.":data.epic?"QR sharing is not available for the medication-only Epic connection.":failed.length?"Clinical information retrieval was incomplete; reconnect before sharing.":"";
+      document.getElementById("share-status").textContent=data.multi?"Combined-source QR sharing is not yet validated. Remove the earlier import and use a single SMART Health IT connection to demonstrate sharing.":data.epic?"QR sharing is not available for the medication-only Epic connection.":failed.length||Object.keys(data.warnings||{}).length?"Clinical information retrieval was incomplete or returned a search warning; reconnect before sharing.":"";
       renderConnections();
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); });

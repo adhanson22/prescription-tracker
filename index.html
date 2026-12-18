@@ -1131,6 +1131,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         add(dashboard,"h3","My confirmed medications");
         confirmed.forEach(m=>{
           const p=plans.get(m),card=add(dashboard,"article","","med-card");add(card,"strong",medicationName(m));add(card,"div",sourceLabel(m),"source-tag");add(card,"p",m.dosageInstruction?.[0]?.text||"Instructions unavailable");
+          appendMedlineEducation(card,(m.sourceOrderId&&meds.find(order=>order.id===m.sourceOrderId))||m);
           if(!p||needsAction(m)){add(card,"p","Scheduling paused — clarification or setup required.","issue-warning");return;}
           if(!p.prn){
             if(supportedHourlyInterval(p.intervalHours)){

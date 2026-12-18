@@ -953,7 +953,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const changes=intervalChanges.get(m)||[];
             const original=p.times();
             const dayStart=new Date(date+"T00:00").getTime(),dayEnd=shift(new Date(dayStart),1).getTime();
-            const emit=(time,at)=>{const key=occurrenceKey(m,date,time,at),due=at??new Date(date+"T"+time).getTime();if(p.effectiveFrom&&due<p.effectiveFrom)return;const earlier=!!changes.length&&due<=changes[changes.length-1].cutoff&&!doseEvents.has(key);out.push({m,time,kind:"scheduled",key,earlier,...(at!==undefined?{dueAt:at}:{})});};
+            const emit=(time,at)=>{
+              const key=occurrenceKey(m,date,time,at),due=at??new Date(date+"T"+time).getTime();
+              // Once recorded, render the administration only at its actual time; keep the
+              // original scheduled key for history, reminder suppression, correction and undo.
+              if(doseEvents.has(key)||p.effectiveFrom&&due<p.effectiveFrom)return;
+              const earlier=!!changes.length&&due<=changes[changes.length-1].cutoff;
+              out.push({m,time,kind:"scheduled",key,earlier,...(at!==undefined?{dueAt:at}:{})});
+            };
             if(supportedHourlyInterval(p.intervalHours)){
               if(!original.length)return;
               const anchorAt=intervalAnchorAt(p.anchor),step=p.intervalHours*3600000;
@@ -964,7 +971,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
               });
             }else (change&&date>=change.from?[change.time]:original).forEach(time=>emit(time));
           });
-          doseEvents.forEach((at,key)=>{const [,id]=key.split("|");const m=[...meds,...reported,...archivedReports].find(x=>x.id===id),d=new Date(at);if(m&&dateKey(d)===date&&(scheduledAtFromKey(key)!==at||!out.some(e=>e.kind==="scheduled"&&e.key===key)))out.push({m,time:clock(d),kind:"actual",key,at});});
+          doseEvents.forEach((at,key)=>{
+            const [,id]=key.split("|"),m=[...meds,...reported,...archivedReports].find(x=>x.id===id),d=new Date(at);
+            if(m&&dateKey(d)===date)out.push({m,time:clock(d),kind:"actual",key,at,scheduledAt:scheduledAtFromKey(key)});
+          });
           // Display repeated local clock times in actual elapsed order.
           return out.sort((a,b)=>(a.dueAt??a.at??new Date(date+"T"+a.time).getTime())-(b.dueAt??b.at??new Date(date+"T"+b.time).getTime()));
         }
@@ -973,13 +983,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
         const all=days.map(entries);
         if(calendarMode==="day"){
-          const scheduled=all[0].filter(e=>e.kind==="scheduled"&&!e.earlier),count=scheduled.filter(e=>doseEvents.has(e.key)).length;
-          const next=scheduled.find(e=>!e.earlier&&!doseEvents.has(e.key)&&(e.dueAt??new Date(dateKey(start)+"T"+e.time).getTime())>=Date.now());
+          const scheduled=all[0].filter(e=>e.kind==="scheduled"&&!e.earlier),count=all[0].filter(e=>e.kind==="actual").length,total=scheduled.length+count;
+          const next=scheduled.find(e=>(e.dueAt??new Date(dateKey(start)+"T"+e.time).getTime())>=Date.now());
           const metrics=add(dashboard,"div","","schedule-metrics");
           const tile=(label,value,subtitle,extra="")=>{const card=add(metrics,"section","","metric-card "+extra);add(card,"p",label,"metric-label");add(card,"p",value,"metric-value");add(card,"p",subtitle,"metric-sub");return card;};
-          tile("Scheduled reminders",String(scheduled.length),"For the selected date");
-          const recordedCard=tile("Recorded doses",count+" of "+scheduled.length,"Scheduled doses only");
-          const progress=add(recordedCard,"progress","","metric-progress");progress.max=scheduled.length||1;progress.value=count;progress.setAttribute("aria-label","Scheduled doses recorded");
+          tile("Scheduled reminders",String(total),"Unrecorded reminders and recorded scheduled doses shown");
+          const recordedCard=tile("Recorded doses",count+" of "+total,"Scheduled doses counted at actual administration time");
+          const progress=add(recordedCard,"progress","","metric-progress");progress.max=total||1;progress.value=count;progress.setAttribute("aria-label","Scheduled doses recorded");
           if(next)tile("Next reminder",fmt(next.time),medicationName(next.m),"next");
           else{
             const nextInterval=dateKey(start)===dateKey(new Date())?confirmed.flatMap(m=>{const p=plans.get(m),at=!needsAction(m)?nextIntervalReminder(m,p):null;return at===null?[]:[{m,at}];}).sort((a,b)=>a.at-b.at)[0]:null;
@@ -1023,7 +1033,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             add(item,"span",e.kind==="eligible"?"Waiting-period marker":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"Recorded":e.earlier?"Earlier reminder · not recorded":"Scheduled","event-status");
             add(item,"div",sourceLabel(e.m),"source-tag");
             add(item,"strong",(calendarMode==="day"?"":fmt(e.time)+" · ")+medicationName(e.m)+(e.m.patientReported?" · Patient reported":""));
-            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"||e.kind==="actual"?"Patient-reported administration (demo)":recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():(()=>{const d=e.m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity;return [q?.value!=null?String(q.value):"",q?.unit||q?.code||"",codeText(d?.route)||""].filter(Boolean).join(" ")||"Scheduled reminder";})());
+            add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"PRN dose recorded":e.kind==="manual"?"Patient-reported administration (demo)":e.kind==="actual"?"Dose recorded at "+displayMoment(e.at):recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():(()=>{const d=e.m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity;return [q?.value!=null?String(q.value):"",q?.unit||q?.code||"",codeText(d?.route)||""].filter(Boolean).join(" ")||"Scheduled reminder";})());
+            if(e.kind==="actual"&&Number.isFinite(e.scheduledAt)&&e.scheduledAt!==e.at)add(item,"div","Originally scheduled: "+displayMoment(e.scheduledAt),"muted");
             if(e.dueAt!==undefined&&events.some(other=>other!==e&&other.m===e.m&&other.kind==="scheduled"&&other.time===e.time&&other.dueAt!==e.dueAt))add(item,"div","Repeated local clock time · "+offsetText(e.dueAt),"muted");
             if(e.earlier)add(item,"div","Previous reminder retained for history. No active alert; not marked as taken or missed.","muted");
             if(archivedReports.includes(e.m)){

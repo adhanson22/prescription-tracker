@@ -191,6 +191,21 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 #manager .manual-list .reported-item{flex:1;min-width:200px}
 #manager .manual-list .reported-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .medline-education{display:inline-block;color:var(--teal-dark);font-size:.9rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;margin:.25rem 0}
+/* Past prescription history is a distinct, compact record browser. */
+#manager>.past-medications{background:#f1f5fa;border-color:#c8d6e6;border-left:4px solid #5375a0}
+#manager>.past-medications>summary{font-size:1.4rem;line-height:1.4;font-weight:750;color:#304f75;padding:8px 0;overflow-wrap:anywhere}
+.past-medications .history-count{font-size:.88rem;font-weight:600;color:#4f6580;margin-left:.55rem}
+.past-medications .history-intro{color:#43586e;font-size:.92rem;margin:9px 0 15px}
+.past-medications .history-med-group{border:1px solid #ccd9e7;background:white;border-radius:11px;margin:9px 0;min-width:0}
+.past-medications .history-med-group>summary{padding:14px 15px;color:#304f75;font-size:1.04rem;overflow-wrap:anywhere}
+.past-medications .history-med-group[open]>summary{border-bottom:1px solid #dbe4ef;background:#e8eff7;border-radius:10px 10px 0 0}
+.past-medications .history-med-group .history-record{margin:10px 12px;border:1px solid #dce4eb;border-radius:9px;background:#f8fafc}
+.past-medications .history-record>summary{padding:12px;color:#344e69;overflow-wrap:anywhere}
+.past-medications .history-record-meta{display:block;margin:4px 0 0 1.15rem;font-size:.84rem;font-weight:500;color:#4c6178;line-height:1.5;overflow-wrap:anywhere}
+.past-medications .history-record[open]>summary{border-bottom:1px solid #dce4eb}
+.past-medications .history-med-group>.med-card,.past-medications .history-record>.med-card{margin:10px;box-shadow:none;min-width:0}
+#manager .med-card .issue-warning:empty{display:none}
+@media(max-width:600px){#manager>.past-medications>summary{font-size:1.25rem}.past-medications .history-count{display:inline-block;margin-left:.3rem}.past-medications .history-med-group>summary{padding:11px}.past-medications .history-med-group .history-record{margin:8px}.past-medications .history-med-group>.med-card,.past-medications .history-record>.med-card{margin:6px}}
 .schedule-med-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 8px}.schedule-med-actions button{max-width:100%;white-space:normal}
 #manager.add-only > :not(.manual-entry){display:none!important}
 #manager.add-only .manual-entry > summary,#manager.add-only .manual-list,#manager.add-only .manual-entry .manual-actions{display:none!important}
@@ -911,9 +926,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             if(localOnly){editManual(m);return;}
             openMedications();
             if(!target)return;
-            if(historical(target))historyRoot.open=true;
+            const card=revealMedicationCard(target);
             if(eligible&&linked){linked.button.click();return;}
-            cardStatuses.get(target)?.host.scrollIntoView({block:"start"});
+            card?.scrollIntoView({block:"start"});
           });
           button.setAttribute("aria-label",label+" for "+medicationName(m));
         }
@@ -1198,8 +1213,47 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const current=m=>m.status==="active"&&!historical(m)&&!needsAction(m);
       const activeRoot=visibleGroup("Current medications",meds.filter(current).length);
       if(!meds.some(current)){const p=document.createElement("p");p.textContent="No current prescriptions without flagged issues returned.";activeRoot.append(p);}
-      const historyRoot=document.createElement("details");
-      const historyHeading=document.createElement("summary");historyHeading.textContent="Medication history — review if still taking ("+meds.filter(m=>historical(m)&&!needsAction(m)).length+")";historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.style.marginTop="1rem";historyRoot.hidden=false;historyRoot.open=true;if(!meds.some(historical)){const p=document.createElement("p");p.textContent="No previous prescriptions returned by this connection.";historyRoot.append(p);}
+      const historyRoot=document.createElement("details");historyRoot.className="past-medications";
+      const pastOrders=meds.filter(m=>historical(m)&&!needsAction(m));
+      const historyHeading=document.createElement("summary");historyHeading.textContent="Past medications";
+      const historyCount=document.createElement("span");historyCount.className="history-count";historyCount.textContent=pastOrders.length+" prescription record"+(pastOrders.length===1?"":"s");historyHeading.append(historyCount);
+      historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.open=true;
+      const historyIntro=document.createElement("p");historyIntro.className="history-intro";
+      historyIntro.textContent=pastOrders.length?"Review these past prescriptions if you still take the medication. Records with the same recorded medication name are grouped for browsing; each prescription remains separate.":"No past prescriptions in this section. Records requiring clarification appear under Action required.";
+      historyRoot.append(historyIntro);
+      // Presentation-only groups: no clinical equivalence, deduplication, or record changes.
+      const pastGroups=new Map(),historyHosts=new Map(),historyReviewLabels=new Map();
+      pastOrders.forEach(m=>{
+        const name=medicationName(m).trim();
+        const knownName=!!name&&!/^(medication|unknown|not recorded|not specified|other|n\/?a)$/i.test(name)&&!/^[\d.-]+$/.test(name);
+        const key=knownName?name.replace(/\s+/g," ").toLowerCase():m;
+        if(!pastGroups.has(key))pastGroups.set(key,{name:name||"Medication",orders:[]});
+        pastGroups.get(key).orders.push(m);
+      });
+      function pastRecordSummary(summary,order){
+        const date=typeof order.authoredOn==="string"&&/^\d{4}-\d{2}-\d{2}/.test(order.authoredOn)?order.authoredOn.slice(0,10):"Not recorded";
+        const meta=document.createElement("small");meta.className="history-record-meta";
+        meta.textContent="Written: "+date+" · EHR status: "+statusLabel(order.status)+" · "+sourceLabel(order);
+        const review=document.createElement("span");review.textContent=" · Patient: Not reviewed";meta.append(review);historyReviewLabels.set(order,review);summary.append(meta);
+      }
+      [...pastGroups.values()].sort((a,b)=>a.name.localeCompare(b.name)).forEach(group=>{
+        const fold=document.createElement("details");fold.className="history-med-group";
+        const heading=document.createElement("summary");heading.textContent=group.name;
+        const count=document.createElement("span");count.className="history-count";count.textContent=group.orders.length+" prescription"+(group.orders.length===1?"":"s");heading.append(count);fold.append(heading);historyRoot.append(fold);
+        if(group.orders.length===1){const order=group.orders[0];pastRecordSummary(heading,order);historyHosts.set(order,fold);return;}
+        // Latest written date first; undated records stay visible at the end.
+        const writtenAt=m=>typeof m.authoredOn==="string"&&Number.isFinite(Date.parse(m.authoredOn))?Date.parse(m.authoredOn):-Infinity;
+        group.orders.slice().sort((a,b)=>writtenAt(b)-writtenAt(a)).forEach(order=>{
+          const record=document.createElement("details");record.className="history-record";
+          const summary=document.createElement("summary");summary.textContent="Prescription details";pastRecordSummary(summary,order);record.append(summary);fold.append(record);historyHosts.set(order,record);
+        });
+      });
+      function revealMedicationCard(order){
+        const host=cardStatuses.get(order)?.host;
+        if(!host)return null;
+        for(let parent=host.parentElement;parent&&parent!==root;parent=parent.parentElement){if(parent.tagName==="DETAILS")parent.open=true;}
+        return host;
+      }
       // Local patient-reported schedules are not EHR orders and never modify imported resources.
       const manual=document.createElement("details"),ms=document.createElement("summary");manual.className="manual-entry";ms.textContent="My added medications and supplements";manual.append(ms);root.append(manual);
       const form=document.createElement("form");manual.append(form);
@@ -1329,6 +1383,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           else if(typeof plan.times!=="function"||!plan.times().length)detail="Enter all required reminder times.";
           else {title="Schedule set";tone="status-positive";detail=(linked?"Patient-reported schedule. ":"")+(plan.start&&plan.start>dateKey(new Date())?"Starts "+plan.start+". ":"")+(prefs.enabled?"Alerts require the open app.":"Alerts can be enabled in Alert Center.");}
         }
+        const historyReview=historyReviewLabels.get(order);if(historyReview)historyReview.textContent=" · Patient: "+review;
         if(ui.patientValue.textContent!==review)ui.patientValue.textContent=review;
         ui.patientValue.className="med-status-value "+(review==="Taking"?"status-positive":review==="Not taking"||review==="Unsure"?"status-caution":"status-neutral");
         if(ui.reminderValue.textContent!==title)ui.reminderValue.textContent=title;
@@ -1584,7 +1639,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=medicationName(m)+" — Potential duplicate ("+groups.get(k).length+" matching prescriptions). Verify with your physician or pharmacist before enabling reminders.";panel.append(warning);actionRoot.append(panel);const grid=document.createElement("div");grid.className="duplicate-grid";panel.append(grid);duplicatePanels.set(k,grid);
           }
           duplicatePanels.get(k).append(card);
-        }else (needsAction(m)?actionRoot:historical(m)?historyRoot:activeRoot).append(card);
+        }else (needsAction(m)?actionRoot:historyHosts.get(m)||activeRoot).append(card);
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         node("h3",duplicateOrder(m)?"Prescription "+(groups.get(keyFor(m)).indexOf(m)+1):medicationName(m));
         node("span",sourceLabel(m)).className="source-tag";
@@ -1595,7 +1650,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         // Missing instructions are a safety flag, not a reason to invent a dose.
         if(missingImportedDetails(m)&&!historical(m)) node("p",!ds.length?"Missing dosage instructions in the EHR. If you already know the current instructions, enter and confirm them below to set reminders. Otherwise verify with your clinician or pharmacist.":"Incomplete structured dosage or timing in the EHR. If you already know the current instructions, enter and confirm them below when supported.").className="issue-warning";
         const duplicate=(groups.get(keyFor(m))||[]).length>1&&m.status==="active";
-        if(duplicate||crossIssues.has(m)) node("p","Source prescription ID: "+(sourceOf(m)?.recordId||m.id));
+        if(duplicate||crossIssues.has(m)||historyHosts.has(m)) node("p","Source prescription ID: "+(sourceOf(m)?.recordId||m.id||"Not recorded"));
         if(!historical(m)&&m.status!=="active") node("p","Prescription status requires clarification. Contact your physician or pharmacist to verify whether this medication is current. Automatic reminders are paused.").className="issue-warning";
         const raw=node("details","");const heading=document.createElement("summary");heading.textContent="Developer: inspect raw dosage JSON";raw.append(heading);raw.hidden=true;const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.textContent=JSON.stringify(m.dosageInstruction??null,null,2);raw.append(pre);
         ds.forEach(function(d){

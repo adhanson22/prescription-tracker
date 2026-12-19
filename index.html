@@ -146,7 +146,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .calendar-table thead button{background:transparent;color:var(--teal);border:0;font-size:.85rem;padding:7px;min-height:34px}
 .calendar-table thead button:hover{background:var(--teal-soft)!important;color:var(--teal-dark)!important}
 .calendar-table tbody th{font-size:.8rem;color:var(--muted);font-weight:650;background:#fbfdfc;padding:11px 9px;text-align:left;min-width:65px}
-.calendar-table:not(.daily-list){min-width:740px}
+.calendar-table.weekly-list{table-layout:fixed;width:100%;min-width:740px}
+.weekly-list th:first-child{width:66px;min-width:0;white-space:normal}
+.weekly-list th,.weekly-list td{min-width:0;padding:5px 4px;overflow-wrap:anywhere}
+.weekly-list thead th{padding:6px 3px}
+.weekly-list thead button{width:100%;max-width:100%;padding:5px 2px;white-space:normal;font-size:.78rem}
+.weekly-list tbody th{padding:7px 4px;min-width:0}
+.weekly-list .calendar-event{min-width:0;padding:6px 5px;margin:3px 0;border-left-width:3px;font-size:.77rem;line-height:1.4;overflow-wrap:anywhere}
+.weekly-list .calendar-event strong{font-size:.82rem;line-height:1.4;margin:4px 0}
+.weekly-list .calendar-event .event-status{display:block;width:fit-content;max-width:100%;font-size:.67rem;padding:2px 4px;border-radius:6px;white-space:normal;overflow-wrap:anywhere;margin:0 0 4px}
+.weekly-list .calendar-event .source-tag{display:block;width:auto;max-width:100%;padding:3px 4px;border-radius:6px;font-size:.68rem;white-space:normal;overflow-wrap:anywhere}
+.weekly-list .calendar-event button{width:100%;max-width:100%;min-height:34px;font-size:.73rem;line-height:1.3;padding:6px 3px;white-space:normal;overflow-wrap:anywhere}
+.weekly-calendar-help{margin:0 0 9px;color:var(--muted);font-size:.83rem}
+.calendar-scroll:focus-visible{outline:3px solid #1b9b84;outline-offset:2px}
 .calendar-event{background:#f5f8f7;color:var(--ink);border-radius:9px;border-left:4px solid #7fa99a;padding:10px;margin:4px 0;line-height:1.5;overflow-wrap:anywhere}
 .calendar-event.scheduled,.daily-list .calendar-event.scheduled{background:#edf6fa;border-left-color:#3d88a5}
 .calendar-event.taken,.daily-list .calendar-event.taken{background:#e8f5ed;border-left-color:#3c9771}
@@ -928,7 +940,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         });
       }
       function currentConfirmed(){return [...meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&!historical(m)&&reviews.get(m)==="Taking"&&discrepancyReports.get(m)?.status!=="open"),...reported.filter(m=>reviews.get(m)==="Taking")];}
-      function showSchedule(){
+      function showSchedule(focusOccurrenceKey=null){
         persistState();selectWorkspace("schedule");dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
         setupStatus.textContent="Synthetic demo only — reminders work while the signed-in page is active. No closed-app alerts.";
         const add=(parent,tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||"";if(cls)e.className=cls;parent.append(e);return e;};
@@ -1030,7 +1042,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           return out.sort((a,b)=>(a.dueAt??a.at??new Date(date+"T"+a.time).getTime())-(b.dueAt??b.at??new Date(date+"T"+b.time).getTime()));
         }
         entrySource=entries;if(!notificationTimer)notificationTimer=setInterval(tick,10000);
-        const start=calendarMode==="week"?shift(selectedDay,-((selectedDay.getDay()+6)%7)):selectedDay;
+        // Standard Sunday–Saturday calendar week containing the selected local date.
+        const start=calendarMode==="week"?shift(selectedDay,-selectedDay.getDay()):selectedDay;
         const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
         const all=days.map(entries);
         if(calendarMode==="day"){
@@ -1072,7 +1085,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             });
           });
         }
-        const grid=add(dashboard,"div","","calendar-scroll");const table=add(grid,"table","","calendar-table");const head=add(table,"thead");const hr=add(head,"tr");add(hr,"th","Time");
+        if(calendarMode==="week")add(dashboard,"p","Select a day for full details. On smaller screens, scroll sideways to see the entire week.","weekly-calendar-help");
+        const grid=add(dashboard,"div","","calendar-scroll");const table=add(grid,"table","","calendar-table");
+        if(calendarMode==="week"){table.classList.add("weekly-list");grid.tabIndex=0;grid.setAttribute("role","region");grid.setAttribute("aria-label","Weekly medication calendar, Sunday through Saturday");}
+        const head=add(table,"thead");const hr=add(head,"tr");add(hr,"th","Time");
         days.forEach(d=>{const th=add(hr,"th");btn(th,d.toLocaleDateString(undefined,{weekday:"short",month:"numeric",day:"numeric"}),()=>{selectedDay=d;calendarMode="day";showSchedule();});});
         const body=add(table,"tbody");
         const slots=calendarMode==="day"?[...new Set(all[0].map(e=>e.time))].sort():Array.from({length:24},(_,h)=>String(h).padStart(2,"0")+":00");
@@ -1084,7 +1100,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"taken":e.earlier?"earlier":"scheduled"));
             add(item,"span",e.kind==="eligible"?"Waiting-period marker":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"Recorded":e.earlier?"Earlier reminder · not recorded":"Scheduled","event-status");
             add(item,"div",sourceLabel(e.m),"source-tag");
-            add(item,"strong",(calendarMode==="day"?"":fmt(e.time)+" · ")+medicationName(e.m)+(e.m.patientReported?" · Patient reported":""));
+            if(calendarMode==="week")add(item,"div",fmt(e.time),"muted");
+            add(item,"strong",medicationName(e.m)+(calendarMode==="day"&&e.m.patientReported?" · Patient reported":""));
             add(item,"div",e.kind==="eligible"?"Waiting period ends — only if needed and within prescribed limits":e.kind==="taken"?"As-needed dose recorded":e.kind==="manual"?"Patient-reported administration (demo)":e.kind==="actual"?"Dose recorded at "+displayMoment(e.at):recorded?"Dose recorded at "+new Date(doseEvents.get(e.key)).toLocaleTimeString():(()=>{const d=e.m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity;return [q?.value!=null?String(q.value):"",q?.unit||q?.code||"",codeText(d?.route)||""].filter(Boolean).join(" ")||"Scheduled reminder";})());
             if(e.kind==="actual"&&Number.isFinite(e.scheduledAt)&&e.scheduledAt!==e.at)add(item,"div","Originally scheduled: "+displayMoment(e.scheduledAt),"muted");
             if(e.dueAt!==undefined&&events.some(other=>other!==e&&other.m===e.m&&other.kind==="scheduled"&&other.time===e.time&&other.dueAt!==e.dueAt))add(item,"div","Repeated local clock time · "+offsetText(e.dueAt),"muted");
@@ -1093,8 +1110,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
               const q=e.m.dosageInstruction?.[0]?.doseAndRate?.[0]?.doseQuantity;
               add(item,"div","Previous medication entry · preserved dose history"+(q?.value!=null?" · recorded entry: "+q.value+" "+(q.unit||q.code||""):""),"muted");
             }
-            if(e.m.patientReported&&e.m.dosageInstruction?.[0]?.text)add(item,"div","Reported instructions: "+e.m.dosageInstruction[0].text);
-            if(e.m.patientReported&&e.m.verificationSource)add(item,"div","Patient reports checking: "+e.m.verificationSource,"muted");
+            if(calendarMode==="day"&&e.m.patientReported&&e.m.dosageInstruction?.[0]?.text)add(item,"div","Reported instructions: "+e.m.dosageInstruction[0].text);
+            if(calendarMode==="day"&&e.m.patientReported&&e.m.verificationSource)add(item,"div","Patient reports checking: "+e.m.verificationSource,"muted");
             // Correct a local administration record without altering the source prescription.
             if(calendarMode==="day"&&(recorded||["actual","manual","taken"].includes(e.kind))){
               btn(item,"✎ Edit",()=>{
@@ -1124,7 +1141,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
               });
             }
             if(e.kind==="scheduled"&&!recorded){
-              btn(item,e.earlier?"Record earlier dose (history only)":"Record dose taken",()=>{
+              const recordButton=btn(item,e.earlier?"Record earlier dose (history only)":"Record dose taken",()=>{
+                // Open the exact occurrence in the roomy daily view rather than squeezing
+                // the confirmation form into one of seven narrow columns.
+                if(calendarMode==="week"){selectedDay=days[i];calendarMode="day";showSchedule(e.key);return;}
                 if(item.querySelector(".dose-editor"))return;
                 const editor=add(item,"div","","dose-editor"),label=add(editor,"label","Actual date and time ");const input=add(label,"input");input.type="datetime-local";input.value=dateKey(new Date())+"T"+clock(new Date());
                 const p=plans.get(e.m),weekly=p?.days?.length===1&&p.times().length===1,interval=Number.isFinite(p?.intervalHours)&&p.intervalHours>0;
@@ -1177,6 +1197,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
                 });
                 btn(editor,"Cancel",()=>editor.remove());
               });
+              if(calendarMode==="day"&&focusOccurrenceKey===e.key){recordButton.click();item.scrollIntoView({block:"center"});}
             }
           });});
         }

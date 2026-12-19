@@ -899,6 +899,22 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         setupStatus.textContent="Synthetic demo only — reminders work while the signed-in page is active. No closed-app alerts.";
         const add=(parent,tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||"";if(cls)e.className=cls;parent.append(e);return e;};
         const btn=(parent,txt,fn)=>{const e=add(parent,"button",txt,"secondary-action");e.type="button";e.onclick=fn;return e;};
+        function scheduleEditButton(parent,m,unscheduled){
+          const target=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):m.patientReported?null:m;
+          const localOnly=m.patientReported&&!m.sourceOrderId;
+          const linked=target&&linkedStatus.get(target);
+          const eligible=localOnly||!!(linked&&!crossIssues.has(target)&&!duplicateOrder(target)&&(m.patientReported||!hasScheduledDoseRecords(target)));
+          const label=eligible?(unscheduled?"Set reminder schedule":"Edit medication & reminders"):"Review medication";
+          const button=btn(parent,label,()=>{
+            if(localOnly){editManual(m);return;}
+            openMedications();
+            if(!target)return;
+            if(historical(target))historyRoot.open=true;
+            if(eligible&&linked){linked.button.click();return;}
+            cardStatuses.get(target)?.host.scrollIntoView({block:"start"});
+          });
+          button.setAttribute("aria-label",label+" for "+medicationName(m));
+        }
         const header=add(dashboard,"div","","calendar-nav");add(header,"h2","My medication calendar");
         if(scheduleFeedback){const notice=add(dashboard,"p",scheduleFeedback,"calendar-adjustment-notice");notice.setAttribute("role","status");}
         const settings=add(dashboard,"fieldset","","notification-settings");settings.hidden=true;
@@ -1007,6 +1023,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const p=plans.get(m),card=add(section,"div","","calendar-event");
             add(card,"strong",medicationName(m));
             add(card,"p",m.dosageInstruction?.[0]?.text||"Dosage instructions missing — contact your healthcare provider.");
+            scheduleEditButton(card,m,true);
             if(duplicateOrder(m)||crossIssues.has(m)){add(card,"p","Potential overlapping or conflicting orders — clarify before recording against an order.","issue-warning");return;}
             if(p?.prn&&p.interval){btn(card,"Record as-needed dose",()=>{document.getElementById("prn-log-"+m.id)?.scrollIntoView({block:"center"});});return;}
             add(card,"p","Record only a dose already taken. No future dose time is inferred.");
@@ -1015,7 +1032,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             btn(card,"Record dose taken (demo)",()=>{
               const at=new Date(input.value).getTime(),history=manualHistory.get(m)||[];
               if(!Number.isFinite(at)||at>Date.now()){feedback.textContent="Enter a valid time that is not in the future.";return;}
-              if(history.includes(at)){feedback.textContent="Already recorded.";return;}
+              if(relatedActuals(m).includes(at)){feedback.textContent="Already recorded for this medication.";return;}
               manualHistory.set(m,[...history,at]);selectedDay=new Date(at);calendarMode="day";showSchedule();
             });
           });
@@ -1111,7 +1128,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
                 offsetChoice.onchange=()=>{if(permission)permission.checked=false;refreshPreview();};
                 btn(editor,"Save recorded dose",()=>{
                   const at=actualAt();if(!Number.isFinite(at)||at>Date.now()){feedback.textContent=candidates.length>1&&!Number.isFinite(at)?"Choose the correct UTC offset for the repeated local time.":"Enter a valid actual administration time that is not in the future.";return;}
-                  if([...doseEvents].some(([k,v])=>k.split("|")[1]===e.m.id&&v===at)){feedback.textContent="This administration is already recorded.";return;}
+                  if(relatedActuals(e.m).includes(at)){feedback.textContent="This administration is already recorded.";return;}
                   if(adjust?.checked&&!permission.checked){feedback.textContent="Confirm that your current instructions permit changing the reminder schedule.";return;}
                   if(e.earlier){const changes=intervalChanges.get(e.m)||[],latest=changes[changes.length-1];if(latest&&at>=latest.actual){feedback.textContent="For a dose taken at or after the latest adjustment, use a current reminder instead. This entry is for earlier history only.";return;}}
                   if(adjust?.checked&&interval){
@@ -1132,6 +1149,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         confirmed.forEach(m=>{
           const p=plans.get(m),card=add(dashboard,"article","","med-card");add(card,"strong",medicationName(m));add(card,"div",sourceLabel(m),"source-tag");add(card,"p",m.dosageInstruction?.[0]?.text||"Instructions unavailable");
           appendMedlineEducation(card,(m.sourceOrderId&&meds.find(order=>order.id===m.sourceOrderId))||m);
+          scheduleEditButton(card,m,!p||needsAction(m)||p.prn||!p.times().length);
           if(!p||needsAction(m)){add(card,"p","Scheduling paused — clarification or setup required.","issue-warning");return;}
           if(!p.prn){
             if(supportedHourlyInterval(p.intervalHours)){
@@ -1239,13 +1257,16 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         manual.insertBefore(form,nextActions);start.value=dateKey(new Date());category.value="";syncCategory();freq.value="";entryIntro.textContent="Enter a new medication or supplement that is not already listed in My Medications.";
         verification.value="";save.textContent="Add to my medication calendar";feedback.textContent="";feedback.className="";visibility();
       }
-      function hasDoseRecords(m){
-        return [...doseEvents.keys()].some(k=>k.split("|")[1]===m.id)||(prnHistory.get(m)||[]).length>0||(manualHistory.get(m)||[]).length>0;
+      function hasScheduledDoseRecords(m){
+        return [...doseEvents.keys()].some(k=>k.split("|")[1]===m.id)||(prnHistory.get(m)||[]).length>0;
       }
+      function hasDoseRecords(m){return hasScheduledDoseRecords(m)||(manualHistory.get(m)||[]).length>0;}
       function validReportId(id){return typeof id==="string"&&/^reported-[a-f0-9-]+$/i.test(id);}
       function groupId(m){return m.reportGroupId||m.id;}
       function relatedActuals(m){
-        const versions=[m,...archivedReports.filter(x=>groupId(x)===groupId(m))];
+        const source=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):meds.includes(m)?m:null;
+        // A linked schedule must still consider administrations recorded before it was created.
+        const versions=[...new Set([m,...(source?[source]:[]),...archivedReports.filter(x=>groupId(x)===groupId(m)||(source&&x.sourceOrderId===source.id))])];
         const ids=new Set(versions.map(x=>x.id));
         return [...doseEvents].filter(([key])=>ids.has(key.split("|")[1])).map(([,v])=>v).concat(versions.flatMap(x=>[...(manualHistory.get(x)||[]),...(prnHistory.get(x)||[])]));
       }
@@ -1282,7 +1303,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const reminder=make(panel,"div","med-status-reminder");reminder.setAttribute("role","status");
         const reminderValue=make(reminder,"strong","status-caution","Reminders paused"),reminderDetail=make(reminder,"span","med-status-reminder-detail","Review current use.");
         make(panel,"small","med-status-note","The original prescription remains unchanged.");
-        cardStatuses.set(order,{patientValue,reminderValue,reminderDetail});
+        cardStatuses.set(order,{patientValue,reminderValue,reminderDetail,host:card});
       }
       // Display only existing review/plan state; this comparison never changes medication or reminder data.
       function refreshCardStatus(order){
@@ -1326,7 +1347,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       function openSupplement(target,host,profile=null,existing=null){
         if(!form.hidden&&(editingReport||supplementTarget||name.value.trim())&&!window.confirm("Discard the unfinished medication entry?"))return;
         if(crossIssues.has(target)||duplicateOrder(target)){window.alert("Resolve the possible overlapping or conflicting prescriptions first.");return;}
-        if(!existing&&hasDoseRecords(target)){window.alert("This prototype preserves the existing recorded doses. A new linked schedule cannot replace a prescription with recorded administrations.");return;}
+        if(!existing&&hasScheduledDoseRecords(target)){window.alert("This prototype preserves existing scheduled or PRN administrations. Review the existing prescription and history before replacing that schedule.");return;}
         const today=dateKey(new Date());
         if(profile?.end&&profile.end<today){window.alert("The imported treatment period has ended. Confirm current instructions with your care team before creating a new schedule.");return;}
         resetEntry();supplementTarget=target;editingReport=existing;activeProfile=profile;
@@ -1335,7 +1356,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(existing){
           loadReportFields(existing);entryIntro.textContent+=" New reminders apply going forward; previously recorded doses stay unchanged.";
           save.textContent="Save confirmed instructions & update calendar";
-        }else if(profile?.written)instructions.value=profile.written;
+        }else{
+          if(profile?.written)instructions.value=profile.written;
+          if(relatedActuals(target).length){entryIntro.textContent+=" Previously recorded doses will stay in history. New reminders apply going forward.";save.textContent="Save confirmed instructions & update calendar";}
+        }
         if(profile){
           if(profile.amount!=null){dose.value=profile.amount;dose.readOnly=true;}
           if(profile.unit){selectKnown(unit,profile.unit);unit.disabled=true;}
@@ -1403,7 +1427,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!confirm.checked)return fail("Check the confirmation box after entering your known schedule.");
         if(dose.value&&(!Number.isFinite(n)||n<=0))return fail("Enter a positive dose amount or leave it blank.");
         if(target&&!((dose.value&&unit.value)||instructions.value.trim()))return fail("Complete either the dose amount AND unit, or enter the current written dosage instructions. You do not need to fill in both options. Do not guess.");
-        if(target&&!previous&&hasDoseRecords(target))return fail("This demo cannot replace a schedule with recorded administrations; its history remains unchanged.");
+        if(target&&!previous&&hasScheduledDoseRecords(target))return fail("This demo cannot replace a schedule with recorded scheduled or PRN administrations; its history remains unchanged.");
         if([...meds,...reported].some(m=>m!==target&&m!==previous&&(!target||!historical(target)||!historical(m))&&medicationName(m).trim().toLowerCase()===name.value.trim().toLowerCase()))return fail("A matching medication name is already present. Use the known-instructions option on the existing prescription or clarify possible overlaps.");
         let times=f==="manual"?[]:[t1.value,...(f==="twice"||f==="three"?[t2.value]:[]),...(f==="three"?[t3.value]:[])];
         if(f!=="manual"&&(!start.value||end.value&&end.value<start.value||times.some(t=>!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t))||new Set(times).size!==times.length))return fail("Enter a valid start date and distinct reminder times.");
@@ -1426,15 +1450,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           times=firstDayIntervalTimes({date:start.value,time:t1.value},h);
           if(!times.length)return fail("Enter a valid first reminder date and local time and a representable hourly interval.");
         }
-        const effectiveFrom=previous?Date.now():undefined,keepHistory=!!(previous&&hasDoseRecords(previous));
+        const newScheduleAfterHistory=!!(target&&!previous&&relatedActuals(target).length),effectiveFrom=previous||newScheduleAfterHistory?Date.now():undefined,keepHistory=!!(previous&&hasDoseRecords(previous));
         if(previous&&(!reported.includes(previous)))return fail("This entry is no longer in your medication list. Cancel and reopen it.");
-        if(previous&&f==="interval"){
+        if(effectiveFrom&&f==="interval"){
           const anchor=intervalAnchorAt({date:start.value,time:t1.value}),step=h*3600000;
           const first=anchor+Math.max(0,Math.ceil((effectiveFrom-anchor)/step))*step;
-          const last=Math.max(-Infinity,...relatedActuals(previous));
+          const last=Math.max(-Infinity,...relatedActuals(previous||target));
           if(first<last+step&&(!end.value||dateKey(new Date(first))<=end.value))return fail("The updated reminder would fall within the selected interval after a recorded dose. Choose a first reminder date and time consistent with the confirmed spacing; your previous schedule is unchanged.");
         }
-        const m={id:(!keepHistory&&previous?.id)||restoringReportId||"reported-"+crypto.randomUUID(),...(previous?{reportGroupId:groupId(previous),effectiveFrom}:{}),patientReported:true,reportedCategory:category.value,sourceOrderId:target?.id,reportedSourceLabel:target?sourceOf(target)?.label:undefined,verificationSource:target?verification.value:undefined,status:"active",medicationCodeableConcept:{text:name.value.trim()},strength:strength.value,provider:provider.value,reportedDetails:{frequency:f,hours:h,weekday:weekday.value,first:t1.value,second:t2.value,third:t3.value,start:start.value,end:end.value},dosageInstruction:[{text:written||"Patient-selected reminder; detailed instructions not recorded.",...(route.value?{route:{text:route.value}}:{}),...(dose.value||unit.value?{doseAndRate:[{doseQuantity:{...(dose.value?{value:n}:{}),...(unit.value?{unit:unit.value}:{})}}]}:{})}]};
+        const m={id:(!keepHistory&&previous?.id)||restoringReportId||"reported-"+crypto.randomUUID(),...(previous?{reportGroupId:groupId(previous)}:{}),...(effectiveFrom?{effectiveFrom}:{}),patientReported:true,reportedCategory:category.value,sourceOrderId:target?.id,reportedSourceLabel:target?sourceOf(target)?.label:undefined,verificationSource:target?verification.value:undefined,status:"active",medicationCodeableConcept:{text:name.value.trim()},strength:strength.value,provider:provider.value,reportedDetails:{frequency:f,hours:h,weekday:weekday.value,first:t1.value,second:t2.value,third:t3.value,start:start.value,end:end.value},dosageInstruction:[{text:written||"Patient-selected reminder; detailed instructions not recorded.",...(route.value?{route:{text:route.value}}:{}),...(dose.value||unit.value?{doseAndRate:[{doseQuantity:{...(dose.value?{value:n}:{}),...(unit.value?{unit:unit.value}:{})}}]}:{})}]};
         const plan=f==="manual"?{prn:true}:{times:()=>times.slice().sort(),start:start.value,end:end.value||undefined,...(effectiveFrom?{effectiveFrom}:{}),...(f==="weekly"?{days:[weekday.value]}:{}),...(f==="interval"?{intervalHours:h,anchor:{date:start.value,time:t1.value}}:{})};
         if(previous){
           reported.splice(reported.indexOf(previous),1,m);
@@ -1457,7 +1481,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           if(plan.end&&dateKey(candidate)>plan.end){candidate=new Date(plan.start+"T12:00:00");if(plan.days){candidate=shift(candidate,(["sun","mon","tue","wed","thu","fri","sat"].indexOf(plan.days[0])-candidate.getDay()+7)%7);}}
           selectedDay=candidate;calendarMode="day";
         }
-        resetEntry();form.hidden=true;nextActions.hidden=false;updateLinked(target);if(!restoringState){if(previous)scheduleFeedback="Medication updated. Future reminders reflect your saved changes; previously recorded administrations are unchanged.";else scheduleFeedback="";showSchedule();}
+        resetEntry();form.hidden=true;nextActions.hidden=false;updateLinked(target);if(!restoringState){if(previous)scheduleFeedback="Medication updated. Future reminders reflect your saved changes; previously recorded administrations are unchanged.";else if(newScheduleAfterHistory)scheduleFeedback="Reminder schedule added. Previously recorded administrations remain in your history.";else scheduleFeedback="";showSchedule();}
       };
       // Discrepancies are patient-entered local notes, independent of a confirmed schedule.
       // A contact draft never routes to the imported prescriber or sends a message.

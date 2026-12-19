@@ -1647,6 +1647,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         resetEntry();supplementTarget=target;editingReport=existing;activeProfile=profile;
         name.value=medicationName(target);name.readOnly=true;category.value="Prescription medication";category.disabled=true;syncCategory();
         freq.value="";verification.value="";entryIntro.textContent=historical(target)?(professionalCurrentConfirmation(target)?"The imported prescription was stopped or cancelled. Confirm current use and instructions with your physician or pharmacist before entering a new local schedule.":"The imported prescription is historical or its treatment period ended. Enter your CURRENT instructions from a current prescription label or your physician or pharmacist. Do not use the outdated prescription as confirmation."):"Choose a reminder schedule consistent with your current instructions. Confirm any change to a previously recorded clock time with your physician or pharmacist. This creates a separate patient-reported schedule; the EHR prescription is unchanged.";
+        save.textContent="Save confirmed instructions & update calendar";
         if(existing){
           loadReportFields(existing);entryIntro.textContent+=" New reminders apply going forward; previously recorded doses stay unchanged.";
           save.textContent="Save confirmed instructions & update calendar";
@@ -1716,6 +1717,32 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       freq.onchange=visibility;
       intervalMode.onchange=()=>{confirm.checked=false;syncWakingFields(true);refreshIntervalSetupPreview();};
       visibility();form.addEventListener("input",e=>{if(e.target!==confirm)confirm.checked=false;refreshIntervalSetupPreview();});
+      // A past prescription is not by itself a competing current schedule. Keep reviewed
+      // current use, unresolved current orders and separate patient-reported schedules distinct.
+      function matchingScheduleConflict(target,previous,enteredName){
+        const entered=enteredName.trim().toLowerCase();
+        return [...meds,...reported].find(m=>{
+          if(m===target||m===previous||medicationName(m).trim().toLowerCase()!==entered)return false;
+          if(target&&!m.patientReported&&historical(m)&&reviews.get(m)!=="Taking")return false;
+          return true;
+        });
+      }
+      function showMatchingScheduleConflict(conflict,target,fail){
+        if(conflict.patientReported){
+          fail("A patient-reported schedule for this medication already exists. Review or edit that schedule instead of adding another.");
+        }else{
+          const record=historical(conflict)?"historical prescription": "current or unresolved prescription";
+          fail("Another matching "+record+" needs review (EHR status: "+statusLabel(conflict.status)+"; written: "+(conflict.authoredOn||"not recorded")+"). Review the matching record before adding another schedule.");
+        }
+        const button=document.createElement("button");button.type="button";button.className="secondary-action";
+        button.textContent=conflict.patientReported?"View existing schedule":"Review matching prescription";
+        button.onclick=()=>{
+          openMedications();
+          if(conflict.patientReported){manual.open=true;reportRows.get(conflict)?.scrollIntoView({block:"center"});}
+          else revealMedicationCard(conflict)?.scrollIntoView({block:"center"});
+        };
+        feedback.append(" ",button);
+      }
       form.onsubmit=e=>{
         e.preventDefault();const f=freq.value,n=Number(dose.value),h=Number(interval.value),target=supplementTarget,previous=editingReport,profile=activeProfile,wakingHours=selectedWakingHours();
         const fail=t=>{feedback.textContent=t;feedback.className="issue-warning";feedback.scrollIntoView({block:"nearest"});};
@@ -1731,7 +1758,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(dose.value&&(!Number.isFinite(n)||n<=0))return fail("Enter a positive dose amount or leave it blank.");
         if(target&&!((dose.value&&unit.value)||instructions.value.trim()))return fail("Complete either the dose amount AND unit, or enter the current written dosage instructions. You do not need to fill in both options. Do not guess.");
         if(target&&!previous&&hasScheduledDoseRecords(target))return fail("This demo cannot replace a schedule with recorded scheduled or as-needed administrations; its history remains unchanged.");
-        if([...meds,...reported].some(m=>m!==target&&m!==previous&&(!target||!historical(target)||!historical(m))&&medicationName(m).trim().toLowerCase()===name.value.trim().toLowerCase()))return fail("A matching medication name is already present. Use the known-instructions option on the existing prescription or clarify possible overlaps.");
+        const matchingConflict=matchingScheduleConflict(target,previous,name.value);
+        if(matchingConflict)return showMatchingScheduleConflict(matchingConflict,target,fail);
         let times=f==="manual"?[]:[t1.value,...(f==="twice"||f==="three"?[t2.value]:[]),...(f==="three"?[t3.value]:[])];
         if(f!=="manual"&&(!start.value||end.value&&end.value<start.value||times.some(t=>!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t))||new Set(times).size!==times.length))return fail("Enter a valid start date and distinct reminder times.");
         if(profile){

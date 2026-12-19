@@ -1461,16 +1461,20 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const verification=choice("Where did you confirm the instructions?",[["","Select confirmation source"],["Current medication label","Current prescription label"],["Physician","Physician"],["Pharmacist","Pharmacist"]]);verification.parentElement.hidden=true;
       const weekday=choice("Day of week",["sun","mon","tue","wed","thu","fri","sat"].map((v,i)=>[v,["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][i]]));
       const interval=field("Prescribed interval in hours (whole number)","number");interval.min="1";interval.step="1";
-      const intervalMode=choice("Interval reminder schedule",[["continuous","Around the clock (includes overnight)"],["waking","During confirmed waking hours only"]]);
-      const wakingStart=field("Wake-up time for this medication","time"),wakingEnd=field("Bedtime for this medication (no reminders at or after this time)","time"),wakingMorning=field("Confirmed first reminder time on subsequent mornings","time");
-      const wakingConfirmed=field("My current label or clinician specifically permits waking-hours-only intervals, including the confirmed morning restart and required dose spacing","checkbox");
-      const wakingHelp=document.createElement("p");wakingHelp.className="muted";wakingHelp.textContent="Use only when your current instructions allow a waking-hours schedule. This demo supports same-day wake and bedtime windows. Your first reminder below is for the selected start date; later days use the confirmed morning time.";form.append(wakingHelp);
+      const intervalMode=choice("Interval reminder schedule",[["continuous","Around the clock (includes overnight)"],["waking","During waking hours only"]]);
+      const wakingStart=field("Wake-up time for this medication","time"),wakingEnd=field("Bedtime for this medication (no reminders at or after this time)","time"),wakingMorning=field("First reminder time on following mornings","time");
+      const wakingHelp=document.createElement("p");wakingHelp.className="muted";wakingHelp.textContent="The first reminder below is for your start date; later days use your morning reminder time.";form.append(wakingHelp);
       const intervalSetupPreview=document.createElement("p");intervalSetupPreview.className="muted";intervalSetupPreview.setAttribute("role","status");intervalSetupPreview.hidden=true;form.append(intervalSetupPreview);
       const t1=field("First reminder time","time"),t2=field("Second reminder time","time"),t3=field("Third reminder time","time"),start=field("Start date","date"),end=field("End date (optional)","date");
       start.value=dateKey(new Date());
-      const confirm=field("I checked the current instructions and reminder schedule against my label or clinician instructions","checkbox");
-      const historyVerified=field("I confirmed current use and instructions against a current prescription, not the older record","checkbox");historyVerified.parentElement.hidden=true;
-      const historyVerificationHint=document.createElement("p");historyVerificationHint.className="muted";historyVerificationHint.hidden=true;form.append(historyVerificationHint);
+      const confirm=field("I checked this schedule against my current medication instructions.","checkbox");
+      function updateConfirmationLabel(){
+        const historicalOrder=!!(supplementTarget&&historical(supplementTarget)),waking=freq.value==="interval"&&intervalMode.value==="waking";
+        const professional=historicalOrder&&professionalCurrentConfirmation(supplementTarget);
+        const current=professional?"I confirmed current use and instructions with my physician or pharmacist.":historicalOrder?"I still take this medication and checked the current instructions, not the older record.":"I checked this schedule against my current medication instructions.";
+        const label=waking?(historicalOrder?current+" These instructions allow waking-hours-only reminders, the morning restart and dose spacing.":"My current instructions allow waking-hours-only reminders, the morning restart and dose spacing."):current;
+        const node=confirm.parentElement.lastChild;if(node?.nodeType===3&&node.textContent!==label+" ")node.textContent=label+" ";
+      }
       const save=document.createElement("button");save.type="submit";save.textContent="Add to my medication calendar";form.append(save);
       const cancelEntry=document.createElement("button");cancelEntry.type="button";cancelEntry.className="secondary-action";cancelEntry.textContent="Cancel";cancelEntry.onclick=()=>{resetEntry();form.hidden=true;nextActions.hidden=false;openMedications();};form.append(cancelEntry);
       const feedback=document.createElement("p");feedback.setAttribute("role","status");form.append(feedback);
@@ -1509,14 +1513,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const w=details.wakingHours;
         intervalMode.value=w?"waking":"continuous";
         wakingStart.value=w?.wake||"";wakingEnd.value=w?.bed||"";wakingMorning.value=w?.morning||"";
-        wakingConfirmed.checked=false;
+        confirm.checked=false;
       }
-      function selectedWakingHours(){return freq.value==="interval"&&intervalMode.value==="waking"?{wake:wakingStart.value,bed:wakingEnd.value,morning:wakingMorning.value,confirmed:wakingConfirmed.checked}:null;}
+      function selectedWakingHours(){return freq.value==="interval"&&intervalMode.value==="waking"?{wake:wakingStart.value,bed:wakingEnd.value,morning:wakingMorning.value,confirmed:confirm.checked}:null;}
       function syncWakingFields(prefill=false){
         const intervalSelected=freq.value==="interval",waking=intervalSelected&&intervalMode.value==="waking";
         intervalMode.parentElement.hidden=!intervalSelected;
-        [wakingStart,wakingEnd,wakingMorning,wakingConfirmed].forEach(i=>i.parentElement.hidden=!waking);wakingHelp.hidden=!waking;
-        verification.parentElement.hidden=!supplementTarget&&!waking;
+        [wakingStart,wakingEnd,wakingMorning].forEach(i=>i.parentElement.hidden=!waking);wakingHelp.hidden=!waking;
+        verification.parentElement.hidden=!supplementTarget&&!waking;updateConfirmationLabel();
         if(waking&&prefill&&!restoringState){if(!wakingStart.value)wakingStart.value=wake.value;if(!wakingEnd.value)wakingEnd.value=bed.value;if(!wakingMorning.value)wakingMorning.value=wakingStart.value;}
       }
       function loadReportFields(existing){
@@ -1679,15 +1683,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           "Future reminders are calculated automatically every "+h+" hours from the first reminder. "+(end.value&&dateKey(new Date(next))>end.value?"The next interval falls after the entered end date.":"Next after the first reminder: "+displayMoment(next)+"."):
           "Enter the confirmed interval in whole hours and the first reminder date and time. All later reminders are calculated automatically.";
       }
-      function visibility(){updateDoseRequirements();verification.parentElement.hidden=!supplementTarget;const isHistory=!!(supplementTarget&&historical(supplementTarget));historyVerified.parentElement.hidden=!isHistory;historyVerificationHint.hidden=!isHistory;historyVerificationHint.textContent=isHistory&&professionalCurrentConfirmation(supplementTarget)?"Because the source explicitly says stopped or cancelled, confirm with a physician or pharmacist before scheduling.":"Use current instructions from a new/current prescription label or a physician or pharmacist, not the older record.";const oldLabel=[...verification.options].find(o=>o.value==="Current medication label");if(oldLabel)oldLabel.disabled=!!(isHistory&&professionalCurrentConfirmation(supplementTarget));historyVerified.checked=false;const f=freq.value;weekday.parentElement.hidden=f!=="weekly";interval.parentElement.hidden=f!=="interval";t1.parentElement.hidden=f==="manual";t2.parentElement.hidden=!["twice","three"].includes(f);t3.parentElement.hidden=f!=="three";start.parentElement.hidden=end.parentElement.hidden=f==="manual";confirm.checked=false;syncWakingFields(true);refreshIntervalSetupPreview();}
-      freq.onchange=()=>{wakingConfirmed.checked=false;visibility();};
-      intervalMode.onchange=()=>{wakingConfirmed.checked=false;confirm.checked=false;syncWakingFields(true);refreshIntervalSetupPreview();};
-      visibility();form.addEventListener("input",e=>{if(e.target!==confirm&&e.target!==historyVerified)confirm.checked=false;if(![confirm,historyVerified,wakingConfirmed].includes(e.target))wakingConfirmed.checked=false;refreshIntervalSetupPreview();});
+      function visibility(){updateDoseRequirements();verification.parentElement.hidden=!supplementTarget;const isHistory=!!(supplementTarget&&historical(supplementTarget));const oldLabel=[...verification.options].find(o=>o.value==="Current medication label");if(oldLabel)oldLabel.disabled=!!(isHistory&&professionalCurrentConfirmation(supplementTarget));const f=freq.value;weekday.parentElement.hidden=f!=="weekly";interval.parentElement.hidden=f!=="interval";t1.parentElement.hidden=f==="manual";t2.parentElement.hidden=!["twice","three"].includes(f);t3.parentElement.hidden=f!=="three";start.parentElement.hidden=end.parentElement.hidden=f==="manual";confirm.checked=false;syncWakingFields(true);refreshIntervalSetupPreview();}
+      freq.onchange=visibility;
+      intervalMode.onchange=()=>{confirm.checked=false;syncWakingFields(true);refreshIntervalSetupPreview();};
+      visibility();form.addEventListener("input",e=>{if(e.target!==confirm)confirm.checked=false;refreshIntervalSetupPreview();});
       form.onsubmit=e=>{
         e.preventDefault();const f=freq.value,n=Number(dose.value),h=Number(interval.value),target=supplementTarget,previous=editingReport,profile=activeProfile,wakingHours=selectedWakingHours();
         const fail=t=>{feedback.textContent=t;feedback.className="issue-warning";feedback.scrollIntoView({block:"nearest"});};
         if(target&&(crossIssues.has(target)||duplicateOrder(target)))return fail("Verify overlapping or conflicting prescriptions before adding reminders.");
-        if(target&&historical(target)&&(!historyVerified.checked||reviews.get(target)!=="Taking"))return fail("Confirm that you currently take this medication and have checked the current instructions, not the older prescription.");
+        if(target&&historical(target)&&reviews.get(target)!=="Taking")return fail("Mark that you currently take this medication before setting reminders.");
         if(target&&professionalCurrentConfirmation(target)&&!["Physician","Pharmacist"].includes(verification.value))return fail("The source says stopped or cancelled. Confirm current use and instructions with a physician or pharmacist and select that confirmation source.");
         if(target&&!historical(target)&&!profile)return fail("This prescription requires review before making a patient-reported schedule.");
         if((target||wakingHours)&&!["Current medication label","Physician","Pharmacist"].includes(verification.value))return fail("Select where you confirmed the current instructions.");
@@ -1722,7 +1726,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             if(!validWakingHours(wakingHours,h,t1.value))return fail("Confirm waking-hours-only instructions and enter a valid same-day waking window, a confirmed morning start and first reminder within that window. Waking-only intervals must be shorter than 24 hours.");
             if(continuousInstruction(written)||continuousInstruction(profile?.written))return fail("The instructions include continuous or overnight dosing. Clarify the discrepancy before creating a waking-hours-only plan.");
             if(wakingLimitRestriction(written)||wakingLimitRestriction(profile?.written))return fail("These instructions may include additional daily limits. This prototype does not calculate waking-hours intervals with dose-count or maximum-dose limits. Clarify the schedule with your clinician or pharmacist.");
-            if(verification.value==="Current medication label"&&!wakingInstruction(written))return fail("Enter the current label's explicit waking-hours instructions, or confirm the waking-hours restriction with your physician or pharmacist.");
             const p={intervalHours:h,anchor:{date:start.value,time:t1.value},start:start.value,end:end.value||undefined,wakingHours};
             const anchorAt=intervalAnchorAt(p.anchor);
             if(!Number.isFinite(anchorAt))return fail("Enter a valid first date and reminder time.");
@@ -2029,7 +2032,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         name.value=target?medicationName(target):medicationName(r);category.value=target?"Prescription medication":r.reportedCategory;syncCategory();
         dose.value=q?.value??"";selectKnown(unit,q?.unit||q?.code);strength.value=r.strength||"";selectKnown(route,codeText(d?.route));provider.value=r.provider||"";instructions.value=d?.text||"";
         freq.value=details.frequency||"";weekday.value=details.weekday||"sun";interval.value=details.hours||"";t1.value=details.first||"";t2.value=details.second||"";t3.value=details.third||"";start.value=details.start||"";end.value=details.end||"";verification.value=r.verificationSource||"";loadWakingFields(details);
-        visibility();wakingConfirmed.checked=details.wakingHours?.confirmed===true;confirm.checked=true;if(target&&historical(target)){reviews.set(target,"Taking");historyVerified.checked=true;}
+        visibility();confirm.checked=!details.wakingHours||details.wakingHours.confirmed===true;if(target&&historical(target))reviews.set(target,"Taking");
         form.onsubmit({preventDefault(){}});restoringReportId=null;
         const restored=reported.find(x=>x.id===r.id);if(!restored){resetEntry();return false;}
         if(validReportId(r.reportGroupId))restored.reportGroupId=r.reportGroupId;

@@ -223,6 +223,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .history-browser>.history-intro{font-size:.93rem;color:var(--muted);margin:0 0 15px}
 .history-browser>.history-record-section{border:1px solid #cedde5;border-left:4px solid #5375a0;border-radius:14px;background:#f1f5fa;padding:16px;margin:14px 0;box-shadow:var(--shadow)}
 .history-browser>.active-history{background:#edf7f2;border-color:#b9d8cd;border-left-color:#347d6d}
+.history-browser>.reconciliation-history{background:#fff4f2;border-color:#e5b2ac;border-left-color:#b6322b}
+.history-browser>.reconciliation-history>summary,.history-browser .reconciliation-history .history-med-group>summary{color:#9c241e}
 .history-browser>.other-history{background:#f7f8f9;border-color:#ced6df;border-left-color:#66768a}
 .history-browser>.reported-history{background:#f4f2fa;border-color:#d8cfe9;border-left-color:#7b659f}
 .reported-history .reported-history-label{display:inline-block;font-size:.8rem;font-weight:700;color:#554278;background:#f3eff9;border:1px solid #d8cfe9;border-radius:5px;padding:3px 7px;margin:2px 0 4px}
@@ -1433,15 +1435,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const historyBrowserReviews=new Map(),historyBrowserFlags=new Map(),historyBrowserGroups=new Map();
       const prescriptionReviewText="Medication review suggested — this prescription was written at least 12 months ago. The date of the last clinical review is not established by this record. Confirm current use and instructions with your clinician or pharmacist. This is a reminder to review, not an expiration determination.";
       const historyViewNote=document.createElement("p");historyViewNote.className="history-intro";
-      historyViewNote.textContent="Browse prescriptions from connected records and your own reported medications. An active chart status does not establish current use, and an older written date does not establish expiry. Patient-reported entries are separate from EHR prescriptions. Use Review & manage to update your own information.";
+      historyViewNote.textContent="Browse prescriptions from connected records and your own reported medications. Prescriptions with reconciliation concerns appear in a separate section, keeping their recorded EHR status. An active chart status does not establish current use, and an older written date does not establish expiry. Use Review & manage to update your own information.";
       historyBrowser.append(historyViewNote);
-      const historyViewActive=meds.filter(m=>m.status==="active"&&!historical(m));
-      const historyViewPast=meds.filter(historical);
-      const historyViewOther=meds.filter(m=>!historical(m)&&m.status!=="active");
-      function appendHistorySection(title,orders,tone,empty){
+      const importedHistorySections=[];
+      function appendHistorySection(title,orders,tone,empty,note="",before=null){
         const section=document.createElement("details");section.className="history-record-section "+tone;section.open=true;
         const heading=document.createElement("summary");heading.textContent=title;
-        const count=document.createElement("span");count.className="history-count";count.textContent=orders.length+" prescription record"+(orders.length===1?"":"s");heading.append(count);section.append(heading);historyBrowser.append(section);
+        const count=document.createElement("span");count.className="history-count";count.textContent=orders.length+" prescription record"+(orders.length===1?"":"s");heading.append(count);section.append(heading);historyBrowser.insertBefore(section,before);importedHistorySections.push(section);
+        if(note){const p=document.createElement("p");p.className="history-intro";p.textContent=note;section.append(p);}
         if(!orders.length){const p=document.createElement("p");p.className="history-intro";p.textContent=empty;section.append(p);return;}
         const byName=new Map();
         for(const order of orders){
@@ -1479,7 +1480,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           });
         });
       }
-      appendHistorySection("Active prescriptions",historyViewActive,"active-history","No active prescriptions without a documented treatment end returned.");
       const reportedHistorySection=document.createElement("details");reportedHistorySection.className="history-record-section reported-history";reportedHistorySection.open=true;
       const reportedHistoryHeading=document.createElement("summary");reportedHistoryHeading.textContent="Patient-reported medications and supplements";
       const reportedHistoryCount=document.createElement("span");reportedHistoryCount.className="history-count";reportedHistoryHeading.append(reportedHistoryCount);reportedHistorySection.append(reportedHistoryHeading);
@@ -1509,8 +1509,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           manage.onclick=()=>{openMedications();if(source){revealMedicationCard(source)?.scrollIntoView({block:"start"});}else{manual.open=true;reportRows.get(m)?.scrollIntoView({block:"center"});}};
         });
       }
-      appendHistorySection("Past prescriptions",historyViewPast,"past-medications","No past prescriptions returned.");
-      if(historyViewOther.length)appendHistorySection("Other prescription statuses",historyViewOther,"other-history","No other prescription records.");
+      // Rebuild imported sections from the latest reconciliation state when the history is opened.
+      // A prescription appears in exactly one imported section; linked patient-reported entries remain separate.
+      function renderPrescriptionHistory(){
+        importedHistorySections.splice(0).forEach(section=>section.remove());
+        historyBrowserReviews.clear();historyBrowserFlags.clear();historyBrowserGroups.clear();
+        const buckets=partitionHistoryOrders(meds,getReconciliationFlag);
+        const activeFlagged=buckets.reconciliation.filter(m=>m.status==="active").length;
+        const activeNote=activeFlagged?activeFlagged+" prescription"+(activeFlagged===1?" is":"s are")+" recorded as active by the EHR and listed under Prescriptions requiring reconciliation.":"";
+        appendHistorySection("Active prescriptions",buckets.active,"active-history","No active prescriptions without a reconciliation flag returned.",activeNote,reportedHistorySection);
+        appendHistorySection("Prescriptions requiring reconciliation",buckets.reconciliation,"reconciliation-history","No prescriptions currently flagged for reconciliation.","These prescriptions have a recorded status or treatment-date conflict, or a patient-reported concern. Their original EHR status remains unchanged.",reportedHistorySection);
+        appendHistorySection("Past prescriptions",buckets.past,"past-medications","No completed, stopped or cancelled prescriptions without reconciliation concerns returned.");
+        if(buckets.other.length)appendHistorySection("Other prescription statuses",buckets.other,"other-history","No other prescription records.");
+      }
       function revealMedicationCard(order){
         const host=cardStatuses.get(order)?.host;
         if(!host)return null;
@@ -1751,7 +1762,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(key==="health"||key==="share")refreshHealthPreviews();
         navButtons.forEach((b,k)=>b.setAttribute("aria-current",k===key?"page":"false"));
       }
-      function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=key==="history";refreshAllCardStatuses();if(key==="history")renderReportedHistory();if(key!=="add"&&!supplementTarget&&!editingReport){form.hidden=true;manual.open=true;nextActions.hidden=false;}setupStatus.textContent=key==="history"?"":"Review prescriptions and reminder times.";}
+      function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=key==="history";if(key==="history")renderPrescriptionHistory();refreshAllCardStatuses();if(key==="history")renderReportedHistory();if(key!=="add"&&!supplementTarget&&!editingReport){form.hidden=true;manual.open=true;nextActions.hidden=false;}setupStatus.textContent=key==="history"?"":"Review prescriptions and reminder times.";}
       function openAdd(){
         if(!form.hidden&&(supplementTarget||editingReport||name.value.trim())){if(!window.confirm("Leave the unfinished medication entry? Unsaved changes will be discarded."))return;}resetEntry();
         openMedications("add");manual.open=true;form.hidden=false;nextActions.hidden=true;entryIntro.textContent="Enter a new medication or supplement that is not already listed in My Medications.";feedback.textContent="";feedback.className="";manual.scrollIntoView({block:"start"});name.focus();setupStatus.textContent="Choose the type, enter the known instructions and set a schedule.";
@@ -2207,6 +2218,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       restoreState();refreshAllCardStatuses();selectedDay=new Date();calendarMode="day";showSchedule();
     }
 
+    // Categorize each imported prescription exactly once, prioritizing reconciliation over recorded status.
+    function partitionHistoryOrders(orders,flagFor){
+      const buckets={active:[],reconciliation:[],past:[],other:[]};
+      for(const order of orders){
+        if(flagFor(order))buckets.reconciliation.push(order);
+        else if(order.status==="active")buckets.active.push(order);
+        else if(["completed","stopped","cancelled"].includes(order.status))buckets.past.push(order);
+        else buckets.other.push(order);
+      }
+      return buckets;
+    }
     // Derive patient-facing reconciliation concerns from the individual prescription and local review.
     function medicationReconciliationFlag(order,review,report,isHistorical,source){
       if(!order||order.resourceType!=="MedicationRequest")return null;

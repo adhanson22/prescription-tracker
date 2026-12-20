@@ -240,6 +240,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .history-browser-record h4{margin:0 0 8px;font-size:1rem}.history-browser-record p{margin:6px 0}.history-browser-record button{margin-top:10px}
 .review-suggested-tag{display:inline-block;font-size:.75rem;font-weight:650;margin-left:.6rem;padding:4px 8px;background:#edf2fb;color:#38577e;border:1px solid #cad8ea;border-radius:999px}
 .med-review-note{color:#38577e;background:#eef3fa;border:1px solid #ccdced;border-left:4px solid #7190b8;border-radius:8px;padding:10px 12px;line-height:1.5;font-size:.9rem}
+.med-review-note>strong{display:block;color:inherit;font-weight:750}
+.med-review-note>p{color:inherit;margin:5px 0 0}
 @media(max-width:600px){.history-browser>.history-record-section{padding:12px}.history-browser>.history-record-section>summary{font-size:1.24rem}.history-browser .history-med-group>summary{padding:11px}.history-browser-record{margin:8px}.review-suggested-tag{margin:4px 0 0 .3rem}}
 /* Three matching management accordions, retaining record-level warning styles. */
 #manager>.medication-section>summary{font-size:1.4rem;line-height:1.4;font-weight:750;padding:8px 0;overflow-wrap:anywhere;cursor:pointer}
@@ -1676,7 +1678,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       // Dedicated, read-only record browser. Manage reminders and reconciliation on My Medications.
       const historyBrowser=document.createElement("div");historyBrowser.className="history-browser";historyBrowser.hidden=true;root.append(historyBrowser);
       const historyBrowserReviews=new Map(),historyBrowserFlags=new Map(),historyBrowserGroups=new Map();
-      const prescriptionReviewText="Medication review suggested — this prescription was written at least 12 months ago. The date of the last clinical review is not established by this record. Confirm current use and instructions with your clinician or pharmacist. This is a reminder to review, not an expiration determination.";
+      // An older prescription is a routine review prompt, not a reconciliation concern by itself.
+      function appendPrescriptionReviewNotice(parent){
+        const notice=document.createElement("div");notice.className="med-review-note";
+        const title=document.createElement("strong");title.textContent="Medication review suggested";
+        const detail=document.createElement("p");detail.textContent="This prescription was written at least 12 months ago. Confirm that your medication and instructions are still current with your clinician or pharmacist. The date of the last clinical review is unknown.";
+        notice.append(title,detail);parent.append(notice);
+      }
       const historyViewNote=document.createElement("p");historyViewNote.className="history-intro";
       historyViewNote.textContent="Browse prescriptions from connected records and your own reported medications. Prescriptions with reconciliation concerns appear in a separate section, keeping their recorded EHR status. An active chart status does not establish current use, and an older written date does not establish expiry. Use Review & manage to update your own information.";
       historyBrowser.append(historyViewNote);
@@ -1712,7 +1720,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             line("p","EHR prescription status: "+statusLabel(order.status));
             const reportedStatus=line("p","Patient reports: Not reviewed");historyBrowserReviews.set(order,reportedStatus);
             const flagBox=line("div","","reconciliation-flag");flagBox.hidden=true;historyBrowserFlags.set(order,{box:flagBox,record});
-            if(prescriptionReviewSuggested(order))line("p",prescriptionReviewText,"med-review-note");
+            if(prescriptionReviewSuggested(order))appendPrescriptionReviewNotice(record);
             const period=order.dispenseRequest?.validityPeriod;
             line("p","Recorded dispensing authorization end: "+(period?.end||"Not recorded"),"muted");
             const instructions=(Array.isArray(order.dosageInstruction)?order.dosageInstruction:[]).map(d=>d.text||d.patientInstruction).filter(Boolean);
@@ -2332,7 +2340,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           node("p",d.text||"Original text not recorded");
         });
         node("p","Prescription written: "+(m.authoredOn||"Not recorded"));
-        if(prescriptionReviewSuggested(m))node("p",prescriptionReviewText).className="med-review-note";
+        if(prescriptionReviewSuggested(m))appendPrescriptionReviewNotice(card);
         if(m.status==="active")node("p","Recorded dispensing authorization end: "+(m.dispenseRequest?.validityPeriod?.end||"Not recorded")).className="muted";
         if(m.statusReason)node("p","Status reason: "+codeText(m.statusReason));
         const period=ds[0]?.timing?.repeat?.boundsPeriod;

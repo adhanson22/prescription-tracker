@@ -238,10 +238,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .history-browser .history-med-group[open]>summary{border-bottom:1px solid #dbe4ef;background:#f4f7fa;border-radius:10px 10px 0 0}
 .history-browser-record{margin:10px 12px;padding:13px;border:1px solid #dce4eb;border-radius:9px;background:#fff;overflow-wrap:anywhere}
 .history-browser-record h4{margin:0 0 8px;font-size:1rem}.history-browser-record p{margin:6px 0}.history-browser-record button{margin-top:10px}
-.review-suggested-tag{display:inline-block;font-size:.75rem;font-weight:650;margin-left:.6rem;padding:4px 8px;background:#edf2fb;color:#38577e;border:1px solid #cad8ea;border-radius:999px}
+.review-suggested-tag{display:inline-block;font-size:.88rem;font-weight:750;margin-left:.6rem;padding:5px 9px;background:#fff0d9;color:#713307;border:1px solid #b45309;border-radius:5px;white-space:normal;overflow-wrap:anywhere}
 .med-review-note{color:#38577e;background:#eef3fa;border:1px solid #ccdced;border-left:4px solid #7190b8;border-radius:8px;padding:10px 12px;line-height:1.5;font-size:.9rem}
 .med-review-note>strong{display:block;color:inherit;font-weight:750}
 .med-review-note>p{color:inherit;margin:5px 0 0}
+.prescription-review-note{color:#713307;background:#fff4e5;border:2px solid #b45309;border-left-width:5px;border-radius:7px;font-size:1rem;padding:12px 14px}
+.prescription-review-note>strong{font-size:1.05rem;font-weight:750}
+.prescription-review-note>.prescription-review-date{font-weight:700;margin:7px 0 3px}
+.prescription-review-note>p{line-height:1.55}
 @media(max-width:600px){.history-browser>.history-record-section{padding:12px}.history-browser>.history-record-section>summary{font-size:1.24rem}.history-browser .history-med-group>summary{padding:11px}.history-browser-record{margin:8px}.review-suggested-tag{margin:4px 0 0 .3rem}}
 /* Three matching management accordions, retaining record-level warning styles. */
 #manager>.medication-section>summary{font-size:1.4rem;line-height:1.4;font-weight:750;padding:8px 0;overflow-wrap:anywhere;cursor:pointer}
@@ -332,6 +336,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     .medication-list-unscheduled{background:#fff2e2;color:#864415;border-color:#efd5b5}
     .medication-list-neutral{background:#eef2f4;color:#465c66;border-color:#d6dfe3}
     .medication-list-reconciliation{background:#fff1ee;color:#9c241e;border-color:#b6322b}
+.medication-list-age-review{background:#fff0d9;color:#713307;border-color:#b45309;font-size:.88rem;font-weight:750;padding:4px 8px;overflow-wrap:anywhere}
     .past-medications summary>.medication-list-reconciliation{margin-left:8px}
     #manager .manual-list li{display:block;padding:0;border-bottom:0}
     #manager .reported-fold-body{padding:12px 15px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -1621,7 +1626,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const badges=document.createElement("span");badges.className="medication-list-badges";
         const schedule=summaryBadge("Not scheduled","medication-list-unscheduled");
         const concern=summaryBadge("Reconciliation needed","medication-list-reconciliation");concern.hidden=true;
-        badges.append(schedule,concern);heading.append(badges);medicationSummaryRows.set(order,{schedule,concern,fold});
+        // A routine age prompt remains visible even when the prescription details are closed.
+        const ageReview=summaryBadge("Medication review suggested","medication-list-age-review");
+        ageReview.hidden=!prescriptionReviewSuggested(order);
+        if(!ageReview.hidden)ageReview.textContent="Medication review suggested · written "+prescriptionWrittenDate(order);
+        badges.append(schedule,concern,ageReview);heading.append(badges);medicationSummaryRows.set(order,{schedule,concern,ageReview,fold});
       }
       function updateMedicationSummaryBadges(order,title,flag,reviewNeeded=false){
         const row=medicationSummaryRows.get(order);if(!row)return;
@@ -1632,6 +1641,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const dateReason=flag&&order.resourceType==="MedicationRequest"?(recordedTreatmentEnded(order)?" · treatment period ended "+treatmentEndDate(order):recordedDispensingAuthorizationEnded(order)?" · dispensing authorization ended "+dispensingAuthorizationEndDate(order):""):"";
         row.concern.textContent=flag?"Reconciliation needed"+dateReason:"Review needed";
         row.concern.className="medication-list-badge "+(flag?"medication-list-reconciliation":"medication-list-unscheduled");
+        row.ageReview.hidden=!prescriptionReviewSuggested(order);
+        if(!row.ageReview.hidden)row.ageReview.textContent="Medication review suggested · written "+prescriptionWrittenDate(order);
         row.fold?.classList.toggle("reconciliation-marked",!!flag);
       }
       function addMedicationFold(order,host,label,meta){
@@ -1679,11 +1690,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const historyBrowser=document.createElement("div");historyBrowser.className="history-browser";historyBrowser.hidden=true;root.append(historyBrowser);
       const historyBrowserReviews=new Map(),historyBrowserFlags=new Map(),historyBrowserGroups=new Map();
       // An older prescription is a routine review prompt, not a reconciliation concern by itself.
-      function appendPrescriptionReviewNotice(parent){
-        const notice=document.createElement("div");notice.className="med-review-note";
+      function prescriptionWrittenDate(order){return String(order.authoredOn||"").slice(0,10)||"Not recorded";}
+      function appendPrescriptionReviewNotice(parent,order){
+        const notice=document.createElement("div");notice.className="med-review-note prescription-review-note";
         const title=document.createElement("strong");title.textContent="Medication review suggested";
-        const detail=document.createElement("p");detail.textContent="This prescription was written at least 12 months ago. Confirm that your medication and instructions are still current with your clinician or pharmacist. The date of the last clinical review is unknown.";
-        notice.append(title,detail);parent.append(notice);
+        const date=document.createElement("p");date.className="prescription-review-date";date.textContent="Prescription written: "+prescriptionWrittenDate(order);
+        const detail=document.createElement("p");detail.textContent="This prescription was written at least 12 months ago and is still listed as active. Confirm that your medication and instructions are current with your clinician or pharmacist. The last clinical review date is not recorded here.";
+        notice.append(title,date,detail);parent.append(notice);
       }
       const historyViewNote=document.createElement("p");historyViewNote.className="history-intro";
       historyViewNote.textContent="Browse prescriptions from connected records and your own reported medications. Prescriptions with reconciliation concerns appear in a separate section, keeping their recorded EHR status. An active chart status does not establish current use, and an older written date does not establish expiry. Use Review & manage to update your own information.";
@@ -1707,7 +1720,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const label=document.createElement("summary");label.textContent=group.name;
           const n=document.createElement("span");n.className="history-count";n.textContent=group.orders.length+" prescription"+(group.orders.length===1?"":"s");label.append(n);
           const suggestions=group.orders.filter(order=>prescriptionReviewSuggested(order)).length;
-          if(suggestions){const hint=document.createElement("span");hint.className="review-suggested-tag";hint.textContent="Medication review suggested";label.append(hint);}
+          if(suggestions){const hint=document.createElement("span");hint.className="review-suggested-tag";hint.textContent="Medication review suggested"+(suggestions===1?" · written "+prescriptionWrittenDate(group.orders.find(order=>prescriptionReviewSuggested(order))):" ("+suggestions+")");label.append(hint);}
           const groupFlag=document.createElement("span");groupFlag.className="reconciliation-group-tag";groupFlag.hidden=true;label.append(groupFlag);
           group.orders.forEach(order=>historyBrowserGroups.set(order,{indicator:groupFlag,orders:group.orders}));
           fold.append(label);section.append(fold);
@@ -1720,7 +1733,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             line("p","EHR prescription status: "+statusLabel(order.status));
             const reportedStatus=line("p","Patient reports: Not reviewed");historyBrowserReviews.set(order,reportedStatus);
             const flagBox=line("div","","reconciliation-flag");flagBox.hidden=true;historyBrowserFlags.set(order,{box:flagBox,record});
-            if(prescriptionReviewSuggested(order))appendPrescriptionReviewNotice(record);
+            if(prescriptionReviewSuggested(order))appendPrescriptionReviewNotice(record,order);
             const period=order.dispenseRequest?.validityPeriod;
             line("p","Recorded dispensing authorization end: "+(period?.end||"Not recorded"),"muted");
             const instructions=(Array.isArray(order.dosageInstruction)?order.dosageInstruction:[]).map(d=>d.text||d.patientInstruction).filter(Boolean);
@@ -2340,7 +2353,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           node("p",d.text||"Original text not recorded");
         });
         node("p","Prescription written: "+(m.authoredOn||"Not recorded"));
-        if(prescriptionReviewSuggested(m))appendPrescriptionReviewNotice(card);
+        if(prescriptionReviewSuggested(m))appendPrescriptionReviewNotice(card,m);
         if(m.status==="active")node("p","Recorded dispensing authorization end: "+(m.dispenseRequest?.validityPeriod?.end||"Not recorded")).className="muted";
         if(m.statusReason)node("p","Status reason: "+codeText(m.statusReason));
         const period=ds[0]?.timing?.repeat?.boundsPeriod;

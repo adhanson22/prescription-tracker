@@ -85,7 +85,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .reconciliation-marked{border:2px solid #b6322b!important;border-radius:3px!important}
 .med-card.reconciliation-marked h3,.history-browser-record.reconciliation-marked h4{color:#9c241e}
 .reconciliation-group-tag{display:inline-block;border:1px solid #b6322b;border-radius:2px;background:#fff4f2;color:#9c241e;font-weight:700;font-size:.78rem;padding:3px 7px;margin:5px 0 0 7px}
-.health-grid li.reconciliation-marked{list-style:none;background:#fff4f2;color:#9c241e;padding:8px;margin:6px 0}
+.health-grid li.reconciliation-marked{list-style:disc outside;background:#fff4f2;color:#9c241e;padding:8px;margin:6px 0}
 .health-grid li.reconciliation-marked .reconciliation-flag{border:0;background:transparent;margin:4px 0 0;padding:0}
 #connection-loading{max-width:860px;margin:32px auto 0;background:white;border:1px solid var(--line);border-radius:22px;padding:clamp(20px,4vw,42px);box-shadow:var(--shadow);text-align:center}
 #connection-loading h2{font-size:clamp(1.2rem,2.5vw,1.5rem);margin:0;color:var(--teal-dark)}
@@ -307,6 +307,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     #manager .manual-list li{display:block;padding:0;border-bottom:0}
     #manager .reported-fold-body{padding:12px 15px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
     @media(max-width:600px){#manager .medication-fold>summary{padding:11px}.medication-list-badges{margin:5px 0 0 8px}.medication-list-source{margin-left:10px}}
+      .health-grid .imported-prescription-list{list-style:disc outside;padding-left:1.5rem;margin:8px 0 16px}
+    .health-grid .imported-prescription-list>li{display:list-item;list-style:disc outside;margin:8px 0;padding:8px 10px;border:1px solid #e0eae5;border-radius:7px;background:#fff;overflow-wrap:anywhere}
+    .health-grid .imported-prescription-list>li::marker{color:#17624a}
+    .health-grid .imported-prescription-list>li.reconciliation-marked{list-style:disc outside;background:#fff4f2;color:#9c241e}
+    .health-grid .imported-prescription-list>li.reconciliation-marked::marker{color:#b6322b}
+    .imported-prescription-name{display:block;font-weight:700}
+    .imported-prescription-meta{display:block;font-size:.85rem;margin-top:3px;color:#4d625e}
+    .imported-prescription-list>li.reconciliation-marked .imported-prescription-meta{color:#9c241e}
   </style>
 </head>
 <body>
@@ -2514,10 +2522,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const title=document.createElement("h4");title.textContent=n+(state==="warning"&&rows.length?" · May be incomplete":"");right.append(title);
           const date=x=>x.effectiveDateTime||x.effectivePeriod?.end||x.occurrenceDateTime||x.authoredOn||x.recordedDate||"";
           rows.sort((a,b)=>(Date.parse(date(b))||0)-(Date.parse(date(a))||0));
-          const ul=document.createElement("ul");right.append(ul);
+          const ul=document.createElement("ul");if(key==="medications")ul.className="imported-prescription-list";right.append(ul);
           if(!rows.length){const li=document.createElement("li");li.textContent=statusText||"Not available — no records returned";ul.append(li);}
-          rows.forEach(x=>{const li=document.createElement("li");li.textContent=label(x)+(date(x)?" · "+date(x).slice(0,10):"");
-            if(key==="medications"){const flag=getReconciliationFlag(x);if(flag){li.classList.add("reconciliation-marked");const box=document.createElement("div");box.className="reconciliation-flag";setReconciliationBox(box,flag);li.append(box);}}
+          rows.forEach(x=>{
+            const li=document.createElement("li");
+            if(key==="medications"){
+              // Keep each prescription and its own reconciliation concern in one bullet.
+              const name=document.createElement("strong");name.className="imported-prescription-name";name.textContent=medicationName(x);
+              const metadata=document.createElement("span");metadata.className="imported-prescription-meta";metadata.textContent=(x.status||"Unknown status")+" · "+sourceLabel(x)+(date(x)?" · "+date(x).slice(0,10):"");
+              li.append(name,metadata);
+              const flag=getReconciliationFlag(x);if(flag){li.classList.add("reconciliation-marked");const box=document.createElement("div");box.className="reconciliation-flag";setReconciliationBox(box,flag);li.append(box);}
+            }else li.textContent=label(x)+(date(x)?" · "+date(x).slice(0,10):"");
             ul.append(li);
           });
         });

@@ -289,6 +289,24 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     .prescribed-schedule-options{margin:12px 0 0;padding:9px 12px;border:1px solid #d7e5e1;border-radius:8px}.prescribed-schedule-options summary{cursor:pointer;color:#285e56;font-weight:600}.prescribed-schedule-options p{margin:8px 0}.prescribed-schedule-options[hidden]{display:none!important}
       .medication-review-schedule h4{margin:14px 0 6px;color:#244b43;font-size:1rem}
     .reconciliation-actions:has(>h4:not([hidden])){margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+      #manager .medication-fold{border:1px solid #d5e1dc;border-radius:10px;background:#fff;margin:10px 0;min-width:0;overflow:hidden}
+    #manager .medication-fold>summary{padding:13px 15px;cursor:pointer;color:#194c45;overflow-wrap:anywhere;font-size:1rem;line-height:1.5}
+    #manager .medication-fold[open]>summary{background:#f0f7f4;border-bottom:1px solid #dce8e2}
+    #manager .medication-fold>.med-card{margin:0;border:0;box-shadow:none;border-radius:0;padding:14px 16px}
+    #manager .medication-fold.reconciliation-marked>.med-card.reconciliation-marked{border:0!important}
+    #manager .medication-fold.reconciliation-marked>summary,#manager .past-medications .reconciliation-marked>summary{background:#fff4f2;color:#9c241e}
+    .medication-list-name{font-weight:700}
+    .medication-list-source{display:block;margin:3px 0 0 17px;color:#4d625e;font-weight:500;font-size:.82rem}
+    .medication-list-badges{display:inline-flex;flex-wrap:wrap;gap:5px;vertical-align:middle;margin-left:9px;max-width:100%}
+    .medication-list-badge{display:inline-block;border:1px solid transparent;border-radius:5px;font-size:.76rem;font-weight:700;padding:3px 7px;line-height:1.4;vertical-align:middle;white-space:normal}
+    .medication-list-scheduled{background:#e1f4e9;color:#17624a;border-color:#b6deca}
+    .medication-list-unscheduled{background:#fff2e2;color:#864415;border-color:#efd5b5}
+    .medication-list-neutral{background:#eef2f4;color:#465c66;border-color:#d6dfe3}
+    .medication-list-reconciliation{background:#fff1ee;color:#9c241e;border-color:#b6322b}
+    .past-medications summary>.medication-list-reconciliation{margin-left:8px}
+    #manager .manual-list li{display:block;padding:0;border-bottom:0}
+    #manager .reported-fold-body{padding:12px 15px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    @media(max-width:600px){#manager .medication-fold>summary{padding:11px}.medication-list-badges{margin:5px 0 0 8px}.medication-list-source{margin-left:10px}}
   </style>
 </head>
 <body>
@@ -799,6 +817,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       return [structured,writtenEndDate(d.text),writtenEndDate(d.patientInstruction)].filter(Boolean).sort()[0]||null;
     }
     function recordedTreatmentEnded(m){const end=treatmentEndDate(m);return !!(m.status==="active"&&end&&end<todayKey());}
+    function dispensingAuthorizationEndDate(m){
+      const match=String(m?.dispenseRequest?.validityPeriod?.end||"").match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+      return match?calendarDate(match[1],match[2],match[3]):null;
+    }
+    function recordedDispensingAuthorizationEnded(m){const end=dispensingAuthorizationEndDate(m);return !!(m.status==="active"&&end&&end<todayKey());}
     function incompleteTiming(d){
       if(d.asNeededBoolean===true||d.asNeededCodeableConcept)return false;
       const t=d.timing?.repeat;
@@ -1435,12 +1458,43 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       actionRoot.hidden=!meds.some(needsAction);
       const guidance=document.createElement("p");guidance.textContent="Automatic reminders from incomplete or unresolved imported orders are paused. If you already know the current instructions for an eligible prescription, enter and confirm a separate patient-reported schedule. Clarify unknown or conflicting information with your physician or pharmacist; do not change treatment based on the app.";actionRoot.append(guidance);
       const current=m=>m.status==="active"&&!historical(m)&&!needsAction(m);
-      const activeRoot=visibleGroup("Current medications",meds.filter(current).length);
-      if(!meds.some(current)){const p=document.createElement("p");p.textContent="No current prescriptions without flagged issues returned.";activeRoot.append(p);}
+      const activeRoot=visibleGroup("Active medications",meds.filter(current).length);
+      if(!meds.some(current)){const p=document.createElement("p");p.textContent="No active prescriptions without import issues returned.";activeRoot.append(p);}
+      if(meds.some(m=>m.status==="active"&&needsAction(m))){const p=document.createElement("p");p.className="muted";p.textContent="Active EHR prescriptions with import issues are listed under Action required above.";activeRoot.append(p);}
+      const medicationSummaryRows=new Map(),pastGroupIndicators=new Map();
+      // Summary badges mirror existing reminder/reconciliation state; never change EHR status.
+      function summaryBadge(text,tone){
+        const badge=document.createElement("span");badge.className="medication-list-badge "+tone;badge.textContent=text;return badge;
+      }
+      function addMedicationSummaryBadges(heading,order,fold){
+        const badges=document.createElement("span");badges.className="medication-list-badges";
+        const schedule=summaryBadge("Not scheduled","medication-list-unscheduled");
+        const concern=summaryBadge("Reconciliation needed","medication-list-reconciliation");concern.hidden=true;
+        badges.append(schedule,concern);heading.append(badges);medicationSummaryRows.set(order,{schedule,concern,fold});
+      }
+      function updateMedicationSummaryBadges(order,title,flag,reviewNeeded=false){
+        const row=medicationSummaryRows.get(order);if(!row)return;
+        const status=title==="Schedule set"?["Scheduled","medication-list-scheduled"]:title==="As-needed tracking"||title==="Dose tracking only"?["No fixed reminders","medication-list-neutral"]:title==="Schedule ended"?["Schedule ended","medication-list-neutral"]:["Not scheduled","medication-list-unscheduled"];
+        if(row.schedule.textContent!==status[0])row.schedule.textContent=status[0];
+        row.schedule.className="medication-list-badge "+status[1];
+        row.concern.hidden=!flag&&!reviewNeeded;
+        const dateReason=flag&&order.resourceType==="MedicationRequest"?(recordedTreatmentEnded(order)?" · treatment period ended "+treatmentEndDate(order):recordedDispensingAuthorizationEnded(order)?" · dispensing authorization ended "+dispensingAuthorizationEndDate(order):""):"";
+        row.concern.textContent=flag?"Reconciliation needed"+dateReason:"Review needed";
+        row.concern.className="medication-list-badge "+(flag?"medication-list-reconciliation":"medication-list-unscheduled");
+        row.fold?.classList.toggle("reconciliation-marked",!!flag);
+      }
+      function addMedicationFold(order,host,label,meta){
+        const fold=document.createElement("details");fold.className="medication-fold";
+        const heading=document.createElement("summary"),name=document.createElement("span");name.className="medication-list-name";name.textContent=label;heading.append(name);
+        addMedicationSummaryBadges(heading,order,fold);
+        if(meta){const note=document.createElement("small");note.className="medication-list-source";note.textContent=meta;heading.append(note);}
+        fold.append(heading);host.append(fold);return fold;
+      }
       const historyRoot=document.createElement("details");historyRoot.className="past-medications";
       const pastOrders=meds.filter(m=>historical(m)&&!needsAction(m));
       const historyHeading=document.createElement("summary");historyHeading.textContent="Past medications";
       const historyCount=document.createElement("span");historyCount.className="history-count";historyCount.textContent=pastOrders.length+" prescription record"+(pastOrders.length===1?"":"s");historyHeading.append(historyCount);
+      const pastSectionIndicator=summaryBadge("Reconciliation needed","medication-list-reconciliation");pastSectionIndicator.hidden=true;historyHeading.append(pastSectionIndicator);
       historyRoot.append(historyHeading);root.append(historyRoot);historyRoot.open=false;
       const historyIntro=document.createElement("p");historyIntro.className="history-intro";
       historyIntro.textContent=pastOrders.length?"Review these past prescriptions if you still take the medication. Records with the same recorded medication name are grouped for browsing; each prescription remains separate.":"No past prescriptions in this section. Records requiring clarification appear under Action required.";
@@ -1454,7 +1508,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!pastGroups.has(key))pastGroups.set(key,{name:name||"Medication",orders:[]});
         pastGroups.get(key).orders.push(m);
       });
-      function pastRecordSummary(summary,order){
+      function pastRecordSummary(summary,order,fold){
+        addMedicationSummaryBadges(summary,order,fold);
         const date=typeof order.authoredOn==="string"&&/^\d{4}-\d{2}-\d{2}/.test(order.authoredOn)?order.authoredOn.slice(0,10):"Not recorded";
         const meta=document.createElement("small");meta.className="history-record-meta";
         meta.textContent="Written: "+date+" · EHR status: "+statusLabel(order.status)+" · "+sourceLabel(order);
@@ -1464,12 +1519,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const fold=document.createElement("details");fold.className="history-med-group";
         const heading=document.createElement("summary");heading.textContent=group.name;
         const count=document.createElement("span");count.className="history-count";count.textContent=group.orders.length+" prescription"+(group.orders.length===1?"":"s");heading.append(count);fold.append(heading);historyRoot.append(fold);
-        if(group.orders.length===1){const order=group.orders[0];pastRecordSummary(heading,order);historyHosts.set(order,fold);return;}
+        if(group.orders.length===1){const order=group.orders[0];pastRecordSummary(heading,order,fold);historyHosts.set(order,fold);return;}
+        const groupIndicator=summaryBadge("Reconciliation needed","medication-list-reconciliation");groupIndicator.hidden=true;heading.append(groupIndicator);group.orders.forEach(m=>pastGroupIndicators.set(m,{orders:group.orders,indicator:groupIndicator}));
         // Latest written date first; undated records stay visible at the end.
         const writtenAt=m=>typeof m.authoredOn==="string"&&Number.isFinite(Date.parse(m.authoredOn))?Date.parse(m.authoredOn):-Infinity;
         group.orders.slice().sort((a,b)=>writtenAt(b)-writtenAt(a)).forEach(order=>{
           const record=document.createElement("details");record.className="history-record";
-          const summary=document.createElement("summary");summary.textContent="Prescription details";pastRecordSummary(summary,order);record.append(summary);fold.append(record);historyHosts.set(order,record);
+          const summary=document.createElement("summary");summary.textContent="Prescription details";pastRecordSummary(summary,order,record);record.append(summary);fold.append(record);historyHosts.set(order,record);
         });
       });
       // Dedicated, read-only record browser. Manage reminders and reconciliation on My Medications.
@@ -1548,7 +1604,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const flag=source?getReconciliationFlag(source):null;
           if(flag){record.classList.add("reconciliation-marked");const box=line("div","","reconciliation-flag");setReconciliationBox(box,flag,false);}
           const manage=line("button","Review & manage","secondary-action");manage.type="button";manage.setAttribute("aria-label","Review and manage "+medicationName(m)+" patient-reported entry");
-          manage.onclick=()=>{openMedications();if(source){revealMedicationCard(source)?.scrollIntoView({block:"start"});}else{manual.open=true;reportRows.get(m)?.scrollIntoView({block:"center"});}};
+          manage.onclick=()=>{openMedications();if(source){revealMedicationCard(source)?.scrollIntoView({block:"start"});}else{manual.open=true;const fold=medicationSummaryRows.get(m)?.fold;if(fold)fold.open=true;reportRows.get(m)?.scrollIntoView({block:"center"});}};
         });
       }
       // Rebuild imported sections from the latest reconciliation state when the history is opened.
@@ -1762,9 +1818,24 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           fixed.preview.textContent=(fromPrescription?"Scheduled from your prescription: ":"Prescribed reminder time"+(fixed.times().length>1?"s":"")+": ")+fixed.times().map(fmt).join(", ")+(fixed.days?" ("+fixed.days.join(", ")+")":"");
           fixed.viewCalendar.hidden=!fromPrescription;
         }
+        updateMedicationSummaryBadges(order,title,flag,needsAction(order));
+        refreshPastSummaryWarnings(order);
+        if(linked)refreshReportedSummary(linked);
         refreshLinkedStatus(order);
       }
-      function refreshAllCardStatuses(){cardStatuses.forEach((_,order)=>refreshCardStatus(order));}
+      function refreshReportedSummary(order){
+        const plan=plans.get(order),taking=reviews.get(order)==="Taking",source=order.sourceOrderId?meds.find(m=>m.id===order.sourceOrderId):null;
+        const title=!taking||!plan?"Reminders paused":plan.prn?"Dose tracking only":plan.end&&plan.end<dateKey(new Date())?"Schedule ended":typeof plan.times==="function"&&plan.times().length?"Schedule set":"Reminders paused";
+        updateMedicationSummaryBadges(order,title,source?getReconciliationFlag(source):null,!!(source&&needsAction(source)));
+      }
+      function refreshPastSummaryWarnings(order){
+        if(!historyHosts.has(order))return;
+        const count=pastOrders.filter(m=>getReconciliationFlag(m)).length;
+        pastSectionIndicator.hidden=!count;pastSectionIndicator.textContent="Reconciliation needed ("+count+")";
+        const group=pastGroupIndicators.get(order);
+        if(group){const n=group.orders.filter(m=>getReconciliationFlag(m)).length;group.indicator.hidden=!n;group.indicator.textContent="Reconciliation needed ("+n+")";}
+      }
+      function refreshAllCardStatuses(){cardStatuses.forEach((_,order)=>refreshCardStatus(order));reported.forEach(refreshReportedSummary);}
       function updateLinked(order){if(order)refreshCardStatus(order);}
       function refreshLinkedStatus(order){
         const ui=linkedStatus.get(order),r=reported.find(x=>x.sourceOrderId===order.id);
@@ -1789,7 +1860,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!existing&&hasScheduledDoseRecords(target)){window.alert("This prototype preserves existing scheduled or as-needed administrations. Review the existing prescription and history before replacing that schedule.");return;}
         const today=dateKey(new Date());
         if(profile?.end&&profile.end<today){window.alert("The imported treatment period has ended. Confirm current instructions with your care team before creating a new schedule.");return;}
-        resetEntry();supplementTarget=target;editingReport=existing;activeProfile=profile;
+        resetEntry();revealMedicationCard(target);supplementTarget=target;editingReport=existing;activeProfile=profile;
         name.value=medicationName(target);name.readOnly=true;category.value="Prescription medication";category.disabled=true;syncCategory();
         freq.value="";verification.value="";entryIntro.textContent=historical(target)?(professionalCurrentConfirmation(target)?"The imported prescription was stopped or cancelled. Confirm current use and instructions with your physician or pharmacist before entering a new local schedule.":"The imported prescription is historical or its treatment period ended. Enter your CURRENT instructions from a current prescription label or your physician or pharmacist. Do not use the outdated prescription as confirmation."):"Choose a reminder schedule consistent with your current instructions. Confirm any change to a previously recorded clock time with your physician or pharmacist. This creates a separate patient-reported schedule; the EHR prescription is unchanged.";
         save.textContent="Save confirmed instructions & update calendar";
@@ -1957,16 +2028,18 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(previous){
           reported.splice(reported.indexOf(previous),1,m);
           if(keepHistory){archivedReports.push(previous);weeklyChanges.delete(previous);intervalChanges.delete(previous);}
-          plans.delete(previous);reviews.delete(previous);reportRows.get(previous)?.remove();reportRows.delete(previous);
+          plans.delete(previous);reviews.delete(previous);reportRows.get(previous)?.remove();reportRows.delete(previous);medicationSummaryRows.delete(previous);
         }else reported.push(m);
         plans.set(m,plan);reviews.set(m,"Taking");
         if(target){reviews.set(target,"Taking");reviewControls.get(target)?.("Taking");}
-        const li=document.createElement("li"),itemInfo=document.createElement("div"),itemActions=document.createElement("div");itemInfo.className="reported-item";itemActions.className="reported-actions";li.append(itemInfo,itemActions);
+        const li=document.createElement("li"),itemInfo=document.createElement("div"),itemActions=document.createElement("div");itemInfo.className="reported-item";itemActions.className="reported-actions";
+        const reportFold=addMedicationFold(m,li,medicationName(m),sourceLabel(m));
+        const reportBody=document.createElement("div");reportBody.className="reported-fold-body";reportBody.append(itemInfo,itemActions);reportFold.append(reportBody);
         const itemText=document.createElement("div");itemInfo.append(itemText);
-        itemText.textContent=medicationName(m)+" — "+(dose.value?String(n)+(unit.value?" "+unit.value:" (unit not recorded)"):unit.value?unit.value+" (amount not recorded)":"Dose not recorded")+" · "+(f==="manual"?"Record as taken":f==="interval"?(plan.wakingHours?wakingIntervalDescription(plan):"Every "+h+" hours from "+displayMoment(intervalAnchorAt(plan.anchor))+" · around the clock"):times.join(", "))+" · "+sourceLabel(m);
+        itemText.textContent=(dose.value?String(n)+(unit.value?" "+unit.value:" (unit not recorded)"):unit.value?unit.value+" (amount not recorded)":"Dose not recorded")+" · "+(f==="manual"?"Record as taken":f==="interval"?(plan.wakingHours?wakingIntervalDescription(plan):"Every "+h+" hours from "+displayMoment(intervalAnchorAt(plan.anchor))+" · around the clock"):times.join(", "));
         appendMedlineEducation(itemInfo,target||m);
         const edit=document.createElement("button");edit.type="button";edit.textContent="Edit";edit.setAttribute("aria-label","Edit "+medicationName(m));edit.className="secondary-action";edit.onclick=()=>target?openSupplement(target,linkedStatus.get(target)?.host||manual,profile,m):editManual(m);itemActions.append(edit);
-        const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.className="secondary-action";remove.onclick=()=>{if(hasDoseRecords(m)){window.alert("Recorded administrations exist. This demo does not remove a schedule with recorded history.");return;}if(!window.confirm("Remove this patient-reported demo schedule?"))return;if(editingReport===m){resetEntry();form.hidden=true;nextActions.hidden=false;}reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);reportRows.delete(m);li.remove();updateLinked(target);persistState();};itemActions.append(remove);list.append(li);reportRows.set(m,li);
+        const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.className="secondary-action";remove.onclick=()=>{if(hasDoseRecords(m)){window.alert("Recorded administrations exist. This demo does not remove a schedule with recorded history.");return;}if(!window.confirm("Remove this patient-reported demo schedule?"))return;if(editingReport===m){resetEntry();form.hidden=true;nextActions.hidden=false;}reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);reportRows.delete(m);medicationSummaryRows.delete(m);li.remove();updateLinked(target);persistState();};itemActions.append(remove);list.append(li);reportRows.set(m,li);refreshReportedSummary(m);
         // Show the relevant date rather than whichever date the user last navigated to.
         const today=dateKey(new Date());
         if(plan.start){
@@ -2071,16 +2144,23 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const duplicatePanels=new Map();
       meds.forEach(function(m){
         const card=document.createElement("article");card.className="med-card";
+        let host;
         if(duplicateOrder(m)){
           const k=keyFor(m);
           if(!duplicatePanels.has(k)){
             const panel=document.createElement("section");panel.className="duplicate-group";
             const warning=document.createElement("p");warning.className="issue-warning";warning.textContent=medicationName(m)+" — Potential duplicate ("+groups.get(k).length+" matching prescriptions). Verify with your physician or pharmacist before enabling reminders.";panel.append(warning);actionRoot.append(panel);const grid=document.createElement("div");grid.className="duplicate-grid";panel.append(grid);duplicatePanels.set(k,grid);
           }
-          duplicatePanels.get(k).append(card);
-        }else (needsAction(m)?actionRoot:historyHosts.get(m)||activeRoot).append(card);
+          host=duplicatePanels.get(k);
+        }else host=needsAction(m)?actionRoot:historyHosts.get(m)||activeRoot;
+        const isPast=historyHosts.has(m);
+        if(isPast)host.append(card);
+        else {
+          const name=medicationName(m)+(duplicateOrder(m)?" · Prescription "+(groups.get(keyFor(m)).indexOf(m)+1):"");
+          addMedicationFold(m,host,name,sourceLabel(m)+" · EHR: "+statusLabel(m.status)).append(card);
+        }
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
-        node("h3",duplicateOrder(m)?"Prescription "+(groups.get(keyFor(m)).indexOf(m)+1):medicationName(m));
+        if(isPast)node("h3",medicationName(m));
         node("span",sourceLabel(m)).className="source-tag";
         appendMedlineEducation(card,m);
         addCardStatus(m,card);
@@ -2326,6 +2406,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       if(!order||order.resourceType!=="MedicationRequest")return null;
       const reasons=[];
       if(recordedTreatmentEnded(order))reasons.push("The EHR lists this prescription as active, but its documented treatment period ended on "+treatmentEndDate(order)+".");
+      if(recordedDispensingAuthorizationEnded(order))reasons.push("The EHR lists this prescription as active, but the recorded dispensing authorization ended on "+dispensingAuthorizationEndDate(order)+". Review the authorization with your provider or pharmacist. This date alone does not establish that treatment has ended.");
       if(order.status==="active"&&review==="Not taking")reasons.push("EHR reports active; patient reports not taking.");
       if(isHistorical&&review==="Taking")reasons.push(recordedTreatmentEnded(order)?"Patient reports still taking this medication.":"Patient reports current use of a historical prescription.");
       if(report?.status==="open")reasons.push("Patient-reported discrepancy: "+(report.type||"Medication discrepancy")+".");

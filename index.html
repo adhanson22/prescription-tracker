@@ -402,6 +402,40 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     let flushDemoState=()=>{}, disposeDemoManager=()=>{}, restoredDemo=false;
     window.addEventListener?.("pagehide",()=>flushDemoState());
     const stableJSON=value=>JSON.stringify(value,(_key,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+    // Keep the full saved snapshot, but ignore nonclinical server bookkeeping when
+    // comparing orders. Only same-ID orders with otherwise equal content can restore.
+    function savedPrescriptionComparable(order){
+      const copy={...order};
+      if(copy.meta&&typeof copy.meta==="object"&&!Array.isArray(copy.meta)){
+        const meta={...copy.meta};delete meta.versionId;delete meta.lastUpdated;
+        if(Object.keys(meta).length)copy.meta=meta;else delete copy.meta;
+      }
+      // Generated narrative comes from structured resource data; retain additional
+      // and extension-derived narratives and all other fields including dosage instructions.
+      if(copy.text?.status==="generated"&&Object.keys(copy.text).every(k=>["status","div"].includes(k)))delete copy.text;
+      return stableJSON(copy);
+    }
+    function compareSavedPrescriptionSet(savedJSON,current){
+      let previous;try{previous=JSON.parse(savedJSON);}catch(_){return null;}
+      function index(orders){
+        if(!Array.isArray(orders))return null;
+        const map=new Map();
+        for(const m of orders){
+          if(!m||m.resourceType!=="MedicationRequest"||typeof m.id!=="string"||!m.id.trim()||map.has(m.id))return null;
+          map.set(m.id,m);
+        }
+        return map;
+      }
+      const old=index(previous),fresh=index(current);if(!old||!fresh)return null;
+      const unchanged=new Set(),changed=[],removed=[],added=[];
+      for(const [id,m] of old){
+        if(!fresh.has(id))removed.push(m);
+        else if(savedPrescriptionComparable(m)===savedPrescriptionComparable(fresh.get(id)))unchanged.add(id);
+        else changed.push(fresh.get(id));
+      }
+      for(const [id,m] of fresh)if(!old.has(id))added.push(m);
+      return {unchanged,changed,removed,added};
+    }
     function demoStorageScope(){
       if(!activeSources.length||!activeSources.every(src=>["smart","epic"].includes(src.kind)&&typeof src.patient?.id==="string"))return null;
       return JSON.stringify(activeSources.map(src=>[src.kind,src.patient.id,identityName(src.patient),src.patient.birthDate||""]).sort((a,b)=>a[0].localeCompare(b[0])));
@@ -2347,10 +2381,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!storageKey)return;
         let data;try{data=JSON.parse(localStorage.getItem(storageKey)||"null");}catch(e){saveNotice.textContent="Browser storage is unavailable. Changes are session-only.";return;}
         if(!data)return;
-        if(data.version!==1||data.scope!==storageScope||data.prescriptions!==prescriptionFingerprint){storageBlocked=true;saveNotice.textContent="A saved setup exists, but the imported prescription set has changed. No old schedule was activated. Review the current records before replacing the saved demo setup.";return;}
+        if(data.version!==1||data.scope!==storageScope){storageBlocked=true;saveNotice.textContent="This saved setup could not be matched to the same fictional patient and connected sources. No previous schedule was activated.";return;}
+        const comparison=compareSavedPrescriptionSet(data.prescriptions,meds);
+        if(!comparison){storageBlocked=true;saveNotice.textContent="The earlier saved prescription records could not be matched safely. The previous setup is preserved; review the records before replacing it.";return;}
+        const {unchanged,changed,removed,added}=comparison;
+        const sourceChanged=changed.length>0||removed.length>0;
         restoringState=true;let skipped=0;
         try{
-          const lookup=id=>[...meds,...reported,...archivedReports].find(m=>m.id===id);
+          const lookup=id=>[...meds.filter(m=>unchanged.has(m.id)),...reported,...archivedReports].find(m=>m.id===id);
           if(validClock(data.routine?.wake))wake.value=data.routine.wake;if(validClock(data.routine?.bed))bed.value=data.routine.bed;
           const stored=data.prefs||{};
           ["sound","vibrate","prn"].forEach(k=>{if(typeof stored[k]==="boolean")prefs[k]=stored[k];});
@@ -2360,17 +2398,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           // On a new visit, require the patient to re-enable reminders and unlock audio.
           prefs.enabled=false;prefs.browser=stored.browser===true&&typeof Notification!=="undefined"&&Notification.permission==="granted";
           for(const row of Array.isArray(data.controls)?data.controls:[]){if(!Array.isArray(row)||row.length!==2)continue;const inputs=planControls.get(lookup(row[0]));if(inputs&&Array.isArray(row[1])&&row[1].length===inputs.length){inputs.forEach((i,j)=>{const v=row[1][j];if(v===""||(i.type==="date"?validDate(v):validClock(v))){i.value=v;i.dispatchEvent(new Event("input",{bubbles:true}));}});}}
-          for(const r of Array.isArray(data.reported)?data.reported:[])if(!restoreReport(r))skipped++;
+          for(const r of Array.isArray(data.reported)?data.reported:[]){
+            if(r?.sourceOrderId&&!unchanged.has(r.sourceOrderId)||meds.some(m=>m.id===r?.id)||!restoreReport(r))skipped++;
+          }
           for(const r of Array.isArray(data.archivedReports)?data.archivedReports:[]){
             // Archived versions are never scheduled, re-exported as current, or shown in the active list.
-            if(!r?.patientReported||!validReportId(r.id)||lookup(r.id)||!r.reportedDetails||!categoryValues.includes(r.reportedCategory)||!Array.isArray(r.dosageInstruction)||r.sourceOrderId&&!meds.some(m=>m.id===r.sourceOrderId)){skipped++;continue;}
+            if(!r?.patientReported||!validReportId(r.id)||lookup(r.id)||!r.reportedDetails||!categoryValues.includes(r.reportedCategory)||!Array.isArray(r.dosageInstruction)||meds.some(m=>m.id===r.id)||r.sourceOrderId&&!unchanged.has(r.sourceOrderId)){skipped++;continue;}
             archivedReports.push(r);
           }
           reviews.clear();for(const row of Array.isArray(data.reviews)?data.reviews:[]){if(!Array.isArray(row)||!reviewValues.includes(row[1]))continue;const m=lookup(row[0]);if(m){reviews.set(m,row[1]);reviewControls.get(m)?.(row[1]);}}
           // Do not reactivate a linked schedule if its source was marked not taking or unsure.
           for(const m of reported)if(m.sourceOrderId&&reviews.get(lookup(m.sourceOrderId))!=="Taking")reviews.set(m,"Not taking");
           for(const m of meds)updateLinked(m);
-          for(const row of Array.isArray(data.discrepancyReports)?data.discrepancyReports:[]){if(!Array.isArray(row)||row.length!==2)continue;const m=meds.find(x=>x.id===row[0]),r=row[1];if(m&&r&&discrepancyTypes.includes(r.type)&&["open","resolved"].includes(r.status)&&typeof r.details==="string"){discrepancyReports.set(m,{type:r.type,details:r.details.slice(0,1000),status:r.status,createdAt:Number.isFinite(r.createdAt)?r.createdAt:Date.now(),updatedAt:Number.isFinite(r.updatedAt)?r.updatedAt:Date.now()});discrepancyControls.get(m)?.();}}
+          for(const row of Array.isArray(data.discrepancyReports)?data.discrepancyReports:[]){if(!Array.isArray(row)||row.length!==2)continue;const m=meds.find(x=>x.id===row[0]&&unchanged.has(x.id)),r=row[1];if(m&&r&&discrepancyTypes.includes(r.type)&&["open","resolved"].includes(r.status)&&typeof r.details==="string"){discrepancyReports.set(m,{type:r.type,details:r.details.slice(0,1000),status:r.status,createdAt:Number.isFinite(r.createdAt)?r.createdAt:Date.now(),updatedAt:Number.isFinite(r.updatedAt)?r.updatedAt:Date.now()});discrepancyControls.get(m)?.();}}
           for(const row of Array.isArray(data.doseEvents)?data.doseEvents:[]){if(!Array.isArray(row)||typeof row[0]!=="string"||!validActual(row[1]))continue;const [date,id,time,...extra]=row[0].split("|"),m=lookup(id);
             const epoch=extra.length===1?Number(extra[0]):NaN,epochDate=new Date(epoch);
             const validSuffix=extra.length===0||extra.length===1&&(supportedHourlyInterval(plans.get(m)?.intervalHours)||archivedReports.includes(m)&&supportedHourlyInterval(Number(m.reportedDetails?.hours)))&&Number.isSafeInteger(epoch)&&dateKey(epochDate)===date&&clock(epochDate)===time;
@@ -2380,8 +2420,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           for(const row of Array.isArray(data.intervalChanges)?data.intervalChanges:[]){if(!Array.isArray(row))continue;const m=lookup(row[0]),step=plans.get(m)?.intervalHours*3600000;if(!m||!step||!Array.isArray(row[1]))continue;const changes=row[1].filter(ch=>ch&&doseEvents.get(ch.key)===ch.actual&&validActual(ch.actual)&&Number.isFinite(ch.cutoff)&&Math.abs(ch.actual-ch.cutoff)<step&&ch.actual+step>ch.cutoff&&(ch.due===undefined||Number.isFinite(ch.due)&&ch.cutoff===Math.max(ch.due,ch.actual)));if(changes.every((ch,i)=>!i||ch.cutoff>changes[i-1].cutoff))intervalChanges.set(m,changes);}
           for(const m of meds)updateLinked(m);
           selectedDay=new Date();calendarMode="day";restoredDemo=true;
-          storageEnabled=skipped===0;storageBlocked=skipped>0;remember.checked=storageEnabled;
-          saveNotice.textContent=skipped?"Some saved entries could not be safely restored. They remain in the previous saved setup; review before replacing it.":"Saved fictional setup restored. Re-enable reminders in Alert Center to resume alerts.";
+          storageEnabled=!sourceChanged&&skipped===0;storageBlocked=!storageEnabled;remember.checked=storageEnabled;
+          if(storageBlocked){
+            const count=(n,s)=>n+" "+s+(n===1?"":"s");
+            const affected=[...changed.map(m=>medicationName(m)+" (changed)"),...removed.map(m=>medicationName(m)+" (no longer returned)")];
+            const changes=[changed.length?count(changed.length,"changed prescription"):null,removed.length?(removed.length+" prescription"+(removed.length===1?"":"s")+" no longer returned"):null,added.length?count(added.length,"new prescription"):null,skipped?count(skipped,"saved entry")+" held back":null].filter(Boolean).join("; ");
+            saveNotice.textContent="Restored eligible unchanged schedules and saved entries. "+(changes?changes+". ":"")+(affected.length?"Review: "+affected.join(", ")+". ":"")+"Affected old schedules were not reactivated. The earlier saved setup is preserved; you can review and explicitly replace it when ready.";
+          }else saveNotice.textContent="Saved fictional setup restored. "+(added.length?added.length+" new prescription"+(added.length===1?" needs":"s need")+" review. ":"")+"Re-enable reminders in Alert Center to resume alerts.";
           setupStatus.textContent=saveNotice.textContent;
         }catch(e){storageEnabled=false;storageBlocked=true;remember.checked=false;prefs.enabled=false;reviews.clear();for(const m of meds){reviewControls.get(m)?.("Not reviewed");updateLinked(m);}saveNotice.textContent="Saved setup could not be fully restored. All reminders remain paused; review before using this demo.";}
         finally{restoringState=false;restoringReportId=null;resetEntry();form.hidden=true;nextActions.hidden=false;}

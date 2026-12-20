@@ -623,7 +623,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       if(status===429)return "HTTP 429: the sandbox is rate limiting requests. Try again later.";
       if(Number.isInteger(status)&&status>=500&&status<=599)return "HTTP "+status+": the sandbox reported a server error.";
       if(Number.isInteger(status)&&status>=100&&status<=599)return "HTTP "+status+": the request did not complete successfully.";
-      return "The sandbox request did not complete. Check the network connection or authorization, then retry.";
+      if(error?.name==="TimeoutError")return "Request timeout: no response arrived within the allowed time.";
+      if(error?.name==="AbortError")return "Request interrupted: the request was cancelled or interrupted before completion.";
+      if(/^(?:Failed to fetch|NetworkError when attempting to fetch resource\.?|Network request failed|Load failed|fetch failed)$/i.test(String(error?.message||""))||error?.name==="NetworkError")return "Connection error: the browser could not reach or receive a response from the sandbox.";
+      return "The sandbox request did not complete; the exact cause was not identified.";
     }
     // FHIR search Bundles may contain informational OperationOutcome entries and included resources.
     // Validate each match; never interpret an error outcome or malformed result as an empty medication list.
@@ -675,6 +678,36 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       return ({MedicationRequest:"Prescriptions",Condition:"Health conditions",AllergyIntolerance:"Allergies and intolerances",Immunization:"Vaccinations",Observation:"Observations","Observation:vital-signs":"Vital signs and body measurements","Observation:laboratory":"Laboratory results"})[key]||key;
     }
 
+    // Interpret only the sanitized search failure, not arbitrary server text or a missing result.
+    // Distinguish permission, endpoint, transport, and server failures without guessing their cause.
+    function healthFailureInfo(reason){
+      const text=String(reason||""),match=text.match(/^HTTP (\d{3}):/),http=match?Number(match[1]):null;
+      const result=(label,action)=>({label:label+(http?" (HTTP "+http+")":""),action});
+      if(http===401)return result("Authorization required or rejected","Reconnect and sign in again. If it persists, check the sandbox authorization settings.");
+      if(http===403)return result("Access restricted","The sandbox denied access to this information. Check the granted SMART permissions or registered API access; signing in again may not be sufficient.");
+      if(http===400||http===422)return result("Clinical search rejected","The EHR rejected the request. Check the sandbox's supported FHIR search parameters.");
+      if(http===404||http===405)return result("Resource endpoint or search unavailable","The requested endpoint or search method was not found or supported. Check the sandbox API capabilities.");
+      if(http===408||http===504)return result("Request timed out","The EHR or gateway did not respond in time. Check your connection and retry later.");
+      if(http===429)return result("Request limit reached","The sandbox is temporarily limiting requests. Wait and try again.");
+      if(http>=500&&http<=599)return result("EHR server error","The EHR or sandbox reported an internal/service error. Wait and try again later; this does not mean that access was denied or that the information is absent.");
+      if(http)return result("Request unsuccessful","The sandbox returned an unsuccessful response. Reconnect or retry; check the sandbox settings if it persists.");
+      if(text.startsWith("Connection error:"))return result("Connection error — unable to reach or receive a response from the EHR","Check your internet connection and try again. If the connection works but the problem continues, the sandbox may be unreachable or the browser may be blocking the request.");
+      if(text.startsWith("Request timeout:"))return result("Request timed out","No response arrived in time. Check your connection and retry later.");
+      if(text.startsWith("Request interrupted:"))return result("Request interrupted","Reconnect or retry the request.");
+      if(/patient reference|did not match the authorized patient/i.test(text))return result("Patient reference could not be verified","The information was excluded for safety. Reconnect and verify the correct sandbox patient.");
+      if(/FHIR (?:server|response)|OperationOutcome/i.test(text))return result("FHIR response could not be used","The sandbox returned an unsuccessful or unexpected FHIR response. Check the sandbox and retry.");
+      return result("Unable to retrieve — cause not identified","Check your internet connection and reconnect. If it persists, check the sandbox availability and granted permissions.");
+    }
+    function healthFailureOverview(errors){
+      const groups=new Map();
+      for(const [key,reason] of Object.entries(errors||{})){
+        const info=healthFailureInfo(reason),id=info.label+" | "+info.action;
+        if(!groups.has(id))groups.set(id,{...info,categories:[]});
+        groups.get(id).categories.push(clinicalCategoryLabel(key));
+      }
+      return Array.from(groups.values(),g=>g.categories.join(", ")+": "+g.label+". "+g.action).join(" ");
+    }
+
     // Display patient demographics and imported clinical resources.
     function showSummary(data) {
       document.getElementById("signed-out").hidden=true;
@@ -686,7 +719,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       document.getElementById("source").textContent=data.multi?"2 linked synthetic imports · "+sourceTitle(data.kind)+" currently authorized":"Source: "+sourceTitle(data.kind);
       document.getElementById("health-demographics").textContent=[formatName(patient),patient.birthDate?"Date of birth: "+patient.birthDate:"Date of birth not recorded",formatAge(patient.birthDate),"Recorded administrative gender: "+(patient.gender||"not recorded")].join(" · ");
       const failed=Object.keys(data.errors||{}),warned=Object.keys(data.warnings||{});
-      document.getElementById("health-source-note").textContent="Clinical information comes from the current "+sourceTitle(data.kind)+" connection."+(data.multi?" Prescription information includes both synthetic imports.":"")+(failed.length?" Unavailable: "+failed.map(k=>clinicalCategoryLabel(k)+(String(data.errors[k]).match(/^HTTP \d+/)?.[0]?" ("+String(data.errors[k]).match(/^HTTP \d+/)[0]+")":"")).join(", ")+". Check the connection or API permissions and reconnect; unavailable does not mean no records exist.":"")+(warned.length?" Search warnings: "+warned.map(clinicalCategoryLabel).join(", ")+". Results may be incomplete.":"");
+      document.getElementById("health-source-note").textContent="Clinical information comes from the current "+sourceTitle(data.kind)+" connection."+(data.multi?" Prescription information includes both synthetic imports.":"")+(failed.length?" Not available: "+healthFailureOverview(data.errors)+" Unavailable does not mean no records exist.":"")+(warned.length?" Search warnings: "+warned.map(clinicalCategoryLabel).join(", ")+". Results may be incomplete.":"");
       document.getElementById("med-status").textContent=data.medicationWarning?"The sandbox returned a search warning. Imported prescriptions may be incomplete; verify against your source records before confirming schedules.":"";
       document.getElementById("share").disabled=blockedShare;
       document.getElementById("share-picker").hidden=blockedShare;
@@ -2254,12 +2287,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       data.results.forEach(o=>{const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);const match=specs.find(([,cs])=>cs.some(x=>codes.includes(x)));const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));buckets.get(match?match[0]:cats.includes("laboratory")?"Laboratory results":cats.includes("vital-signs")?"Other vital signs":"Other observations").push(o);});
       let defs=[["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",()=>getReportedStatements(),x=>codeText(x.medicationCodeableConcept)+" · Patient-reported status: "+x.status+" · "+(x.note||[]).map(n=>n.text).join("; ")],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine]),["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)]];
       const categoryType={allergies:"AllergyIntolerance",problems:"Condition",immunizations:"Immunization",results:"Observation"};
+      function searchKey(n,k){
+        if(data.epic&&k==="results")return n==="Other observations"?null:n==="Laboratory results"?"Observation:laboratory":"Observation:vital-signs";
+        return categoryType[k]||(k==="medications"?"MedicationRequest":null);
+      }
       function status(n,k,get){
-        let key=categoryType[k]||(k==="medications"?"MedicationRequest":null);
-        if(data.epic&&k==="results"){
-          if(n==="Other observations")return get().length?((data.warnings?.["Observation:vital-signs"]||data.warnings?.["Observation:laboratory"])?"warning":"available"):"not-requested";
-          key=n==="Laboratory results"?"Observation:laboratory":"Observation:vital-signs";
-        }
+        const key=searchKey(n,k);
+        if(data.epic&&k==="results"&&n==="Other observations")return get().length?((data.warnings?.["Observation:vital-signs"]||data.warnings?.["Observation:laboratory"])?"warning":"available"):"not-requested";
         if(key&&data.errors?.[key])return "unavailable";
         if(key&&(data.warnings?.[key]||k==="medications"&&data.medicationWarning))return "warning";
         return get().length?"available":"empty";
@@ -2267,7 +2301,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       // A successful empty search can be selected to communicate missing information; denied and
       // unrequested resources cannot be included. Warnings always accompany the returned data.
       const selectable=d=>!["unavailable","not-requested"].includes(status(...d));
-      const stateLabel=(state,hasRecords,key)=>state==="empty"&&key==="reportedStatements"?"No patient-reported entries added":state==="warning"?(hasRecords?"May be incomplete":"Not available — no records returned; results may be incomplete"):({unavailable:"Not available — retrieval unavailable","not-requested":"Not available — not requested",empty:"Not available — no records returned"})[state]||"";
+      const stateLabel=(state,hasRecords,key,name)=>state==="unavailable"?"Not available — "+healthFailureInfo(data.errors?.[searchKey(name,key)]).label:state==="empty"&&key==="reportedStatements"?"No patient-reported entries added":state==="warning"?(hasRecords?"May be incomplete":"Not available — no records returned; results may be incomplete"):({"not-requested":"Not available — not requested",empty:"Not available — no records returned"})[state]||"";
       const host=document.getElementById("health-picker"),shareHost=document.getElementById("share-picker");
       host.replaceChildren();shareHost.replaceChildren();
       const grid=document.createElement("div");grid.className="health-grid";host.append(grid);
@@ -2284,13 +2318,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const [n,k,get]=d,ui=controls.get(n),state=status(n,k,get);
           ui.input.disabled=!selectable(d);if(ui.input.disabled)selected.delete(n);
           ui.input.checked=selected.has(n);
-          const label=stateLabel(state,get().length>0,k);ui.label.textContent=n+(label?" · "+label:"");
+          const label=stateLabel(state,get().length>0,k,n);ui.label.textContent=n+(label?" · "+label:"");
         }
         right.replaceChildren();const h=document.createElement("h3");h.textContent="Selected health information";right.append(h);
         if(!selected.size){const p=document.createElement("p");p.textContent="Select one or more categories to review.";right.append(p);}
         defs.forEach(([n,key,get,label])=>{
           if(!selected.has(n))return;
-          const state=status(n,key,get),rows=get().slice(),statusText=stateLabel(state,rows.length>0,key);
+          const state=status(n,key,get),rows=get().slice(),statusText=stateLabel(state,rows.length>0,key,n);
           const title=document.createElement("h4");title.textContent=n+(state==="warning"&&rows.length?" · May be incomplete":"");right.append(title);
           const date=x=>x.effectiveDateTime||x.effectivePeriod?.end||x.occurrenceDateTime||x.authoredOn||x.recordedDate||"";
           rows.sort((a,b)=>(Date.parse(date(b))||0)-(Date.parse(date(a))||0));
@@ -2321,7 +2355,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         defs.forEach(d=>{const [n,k,get]=d;if(selected.has(n)&&selectable(d)){const rows=get();out[k].push(...rows);out.selectedNames.push(n);if(!out.selectedSections.includes(k))out.selectedSections.push(k);if(!rows.length)out.importNotes.push(n+": "+(k==="reportedStatements"?"no patient-reported entries added":"not available — no records returned"+(status(n,k,get)==="warning"?"; results may be incomplete":""))+".");}});
         if(!out.selectedNames.length){document.getElementById("share-status").textContent="No selected categories can be shared.";return null;}
         if(includeReconciliation.checked)out.reconciliationFlags=out.medications.map(getReconciliationFlag).filter(Boolean);
-        for(const key of Object.keys(data.errors||{}))out.importNotes.push(clinicalCategoryLabel(key)+": unavailable; not included.");
+        for(const key of Object.keys(data.errors||{}))out.importNotes.push(clinicalCategoryLabel(key)+": not available — "+healthFailureInfo(data.errors[key]).label+"; not included.");
         for(const key of Object.keys(data.warnings||{}))out.importNotes.push(clinicalCategoryLabel(key)+": search warning; returned records may be incomplete.");
         if(data.epic)out.importNotes.push("Epic observation searches covered vital signs and laboratory results only.");
         return out;

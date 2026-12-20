@@ -130,6 +130,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .med-card legend,.notification-settings legend{font-size:.88rem;font-weight:650;padding:0 5px}
 .med-card .rx-info{background:#f4f8f6;border:1px solid #e6eee9;border-radius:10px;padding:9px 12px;font-size:.89rem}.rx-info span{color:var(--muted)}
 .issue-warning{color:#8d371b;font-weight:650;background:#fff5e9;border:1px solid #efd8be;border-left:4px solid #bf7746;border-radius:8px;padding:10px 12px;overflow-wrap:anywhere}
+#daily-schedule button.medication-review-notice{display:block;width:100%;text-align:left;margin:12px 0;padding:10px 12px;min-height:44px;color:#8d371b;background:#fff5e9;border:1px solid #efd8be;border-left:4px solid #bf7746;border-radius:8px;font-weight:650}
+#daily-schedule button.medication-review-notice:hover{background:#ffecd7;color:#773018;border-color:#bf7746}
+.medication-review-notice .review-notice-action{text-decoration:underline;text-underline-offset:2px}
 .duplicate-group{border:1px solid #e0bda1;border-radius:13px;background:#fffaf4;padding:13px}
 .reconcile-option{border-radius:8px;border:1px solid #d7e5de;background:#fbfdfc;padding:8px 10px!important}.reconcile-option:has(input:checked){background:var(--teal-soft);border-color:#7dbbad}
 .reconcile-mark{border-color:#a8c6b9!important}.reconcile-option input:checked+.reconcile-mark{background:var(--teal)!important;border-color:var(--teal)!important}
@@ -867,7 +870,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       finish.hidden=false;
       const resetDemo=document.getElementById("reset-setup");resetDemo.textContent="Reset demo";
       resetDemo.onclick=()=>{
-        if(window.confirm("Reset this fictional patient to the initial imported prescription view? This clears the saved setup, local medication entries, discrepancy reports, review choices, preferences and dose history. Original FHIR records will not change.")){if(!eraseSaved())return;renderManager(meds);}
+        if(window.confirm("Reset this fictional patient to the initial schedule and imported prescription view? This clears the saved setup, local medication entries, discrepancy reports, review choices, preferences and dose history. Original FHIR records will not change.")){if(!eraseSaved())return;renderManager(meds);}
       };
       // Build a separate daily view from reviewed, supported prescriptions only.
       const dashboard=document.createElement("section");dashboard.id="daily-schedule";dashboard.hidden=true;root.after(dashboard);
@@ -1059,6 +1062,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         });
       }
       function currentConfirmed(){return [...meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&!historical(m)&&reviews.get(m)==="Taking"&&discrepancyReports.get(m)?.status!=="open"),...reported.filter(m=>reviews.get(m)==="Taking")];}
+      function appendMedicationReviewNotice(message){
+        const notice=document.createElement("button");notice.type="button";notice.className="issue-warning medication-review-notice";
+        notice.append(document.createTextNode(message+" — "));
+        const action=document.createElement("span");action.className="review-notice-action";action.textContent="Review in My Medications";notice.append(action);
+        notice.onclick=()=>{openMedications();document.getElementById("manager-heading")?.scrollIntoView({block:"start"});};
+        dashboard.append(notice);
+      }
       function showSchedule(focusOccurrenceKey=null){
         persistState();selectWorkspace("schedule");dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
         setupStatus.textContent="Synthetic demo only — reminders work while the signed-in page is active. No closed-app alerts.";
@@ -1116,7 +1126,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const openDiscrepancies=[...discrepancyReports].filter(([,r])=>r.status==="open");
         if(discrepancies.length||reported.length||openDiscrepancies.length){const panel=add(dashboard,"section","","med-card");add(panel,"h3","Patient-reported medications and discrepancies");openDiscrepancies.forEach(([m,r])=>add(panel,"p",medicationName(m)+" — Discrepancy awaiting review (local only): "+r.type+". A separately confirmed schedule is independent.","issue-warning"));discrepancies.forEach(m=>add(panel,"p",medicationName(m)+" — EHR: "+m.status+"; patient: "+reviews.get(m)+". Original EHR order remains unchanged; "+(reported.some(x=>x.sourceOrderId===m.id&&reviews.get(x)==="Taking")?"separate patient-reported schedule based on confirmed current instructions.":"no reminders from the historical order.")));reported.forEach(m=>add(panel,"p",medicationName(m)+" — Patient reported; schedule based on your confirmed instructions."));}
         const paused=meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&(!historical(m)||recordedTreatmentEnded(m))&&(needsAction(m)||discrepancyReports.get(m)?.status==="open"||reviews.get(m)==="Unsure"||!reviews.has(m)||reviews.get(m)==="Taking"&&!plans.has(m)));
-        if(paused.length)add(dashboard,"p",new Set(paused.map(m=>duplicateOrder(m)?keyFor(m):m)).size+" medication issues or unconfirmed items — review in Manage medications.","issue-warning");
+        if(paused.length){const count=new Set(paused.map(m=>duplicateOrder(m)?keyFor(m):m)).size;appendMedicationReviewNotice(count+" medication "+(count===1?"item needs":"items need")+" review or schedule confirmation");}
+        if(storageBlocked)appendMedicationReviewNotice(saveNotice.textContent||"Saved setup requires review");
         const now=Date.now();
         function entries(day){
           const date=dateKey(day),out=[];
@@ -1697,7 +1708,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       function selectWorkspace(key){
         medWorkspace.hidden=!["schedule","medications","add","history","alerts"].includes(key);
         root.classList.toggle("add-only",key==="add");root.classList.toggle("history-only",key==="history");historyBrowser.hidden=key!=="history";
-        const heading=document.getElementById("manager-heading");if(heading)heading.textContent=key==="add"?"Add a medication or supplement":key==="history"?"Medication history":"My medications and reminders";
+        const heading=document.getElementById("manager-heading");if(heading){heading.textContent=key==="add"?"Add a medication or supplement":key==="history"?"Medication history":key==="schedule"?"Today's Schedule":key==="alerts"?"Alert Center":"My medications and reminders";heading.parentElement.hidden=key==="schedule"||key==="alerts";}
         const introCopy=document.getElementById("manager-intro-copy");if(introCopy)introCopy.textContent=key==="add"?"Add a new item using your known label or clinician instructions.":key==="history"?"Your imported prescription records, organized by recorded status and treatment period.":"Review imported prescriptions and confirm reminders that match your clinician’s instructions.";
         healthWorkspace.hidden=key!=="health";
         connectionsWorkspace.hidden=key!=="connections";
@@ -2160,7 +2171,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         }catch(e){storageEnabled=false;storageBlocked=true;remember.checked=false;prefs.enabled=false;reviews.clear();for(const m of meds){reviewControls.get(m)?.("Not reviewed");updateLinked(m);}saveNotice.textContent="Saved setup could not be fully restored. All reminders remain paused; review before using this demo.";}
         finally{restoringState=false;restoringReportId=null;resetEntry();form.hidden=true;nextActions.hidden=false;}
       }
-      restoreState();refreshAllCardStatuses();
+      // Open today's schedule only after medication records, controls, and optional saved state are ready.
+      restoreState();refreshAllCardStatuses();selectedDay=new Date();calendarMode="day";showSchedule();
     }
 
     // Derive patient-facing reconciliation concerns from the individual prescription and local review.

@@ -357,7 +357,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 
       <details id="share-details">
         <summary>SMART Health Link</summary><div id="share-content">
-        <p class="muted">Synthetic data only. Shares selected clinical records and optionally patient-reported medications and reconciliation concerns. Local dose history and private discrepancy details are not shared. Anyone with the link may be able to read it.</p>
+        <p class="muted">Review and select your health information above, then create a QR code if you want to share it. Synthetic data only. Your selected clinical records and patient identity will be shared; local dose history and private discrepancy details are not shared. Anyone with the link may be able to read it.</p>
         <div id="share-picker"></div><p><button id="share" type="button">Create health summary QR (demo)</button></p>
         <p id="share-status" class="muted"></p>
         <textarea id="share-link" hidden readonly></textarea>
@@ -568,7 +568,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     document.getElementById("share").addEventListener("click", function () {
       if(!summary||summary.multi)return;
       const selected=selectedShareData();if(!selected)return;
-      if(!confirm("Share only the selected synthetic clinical records plus patient identity using the public demo service? This is a selected summary, not a complete health record. "+(selected.reconciliationFlags?.length?"Includes "+selected.reconciliationFlags.length+" medication reconciliation concern(s). ":"")+(selected.importNotes.length?"The summary will include the retrieval limitations and search coverage. ":"")+"Anyone with the link may be able to read it. Do not share real patient data."))return;
+      if(!confirm("Share these selected synthetic health record categories plus patient identity using the public demo service?\n\n"+selected.selectedNames.join(", ")+"\n\nThis is a selected summary, not a complete health record. "+(selected.reconciliationFlags?.length?"Includes "+selected.reconciliationFlags.length+" medication reconciliation concern(s). ":"")+(selected.importNotes.length?"The summary will include the retrieval limitations and search coverage. ":"")+"Anyone with the link may be able to read it. Do not share real patient data."))return;
       createHealthLink(selected).catch(function (error) {
         document.getElementById("share-status").textContent = error.message || String(error);
       });
@@ -692,7 +692,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       document.getElementById("share-picker").hidden=blockedShare;
       document.getElementById("share-link").hidden=true;document.getElementById("share-link").value="";
       document.getElementById("qr").replaceChildren();document.getElementById("qr").style.display="none";
-      document.getElementById("share-status").textContent=data.multi?"Combined-source QR sharing is not yet validated. Use a single authorized sandbox connection to demonstrate sharing.":failed.length||warned.length?"Some clinical searches were unavailable or returned warnings. You can share selected returned records with an explicit completeness notice; unavailable categories cannot be shared.":"Choose the clinical categories you want to share. Only selected information will be included.";
+      document.getElementById("share-status").textContent=data.multi?"Combined-source QR sharing is not yet validated. Use a single authorized sandbox connection to demonstrate sharing.":failed.length||warned.length?"Some clinical searches were unavailable or returned warnings. You can share selected returned records with an explicit completeness notice; unavailable categories cannot be shared.":"Choose the health information above that you want to share. Only selected categories and patient identity will be included.";
       renderConnections();
       fillList("problems", data.problems, function (item) { return codeText(item.code); });
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); });
@@ -1755,11 +1755,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const introCopy=document.getElementById("manager-intro-copy");if(introCopy)introCopy.textContent=key==="add"?"Add a new item using your known label or clinician instructions.":key==="history"?"Your imported prescriptions and separately identified patient-reported medications and supplements.":"Review imported prescriptions and confirm reminders that match your clinician’s instructions.";
         healthWorkspace.hidden=key!=="health";
         connectionsWorkspace.hidden=key!=="connections";
-        shareWorkspace.hidden=key!=="share";
+        shareWorkspace.hidden=key!=="health";
         if(key==="health")healthWorkspace.open=true;
         if(key==="connections")connectionsWorkspace.open=true;
-        if(key==="share")shareWorkspace.open=true;
-        if(key==="health"||key==="share")refreshHealthPreviews();
+        if(key==="health"){shareWorkspace.open=true;refreshHealthPreviews();}
         navButtons.forEach((b,k)=>b.setAttribute("aria-current",k===key?"page":"false"));
       }
       function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=key==="history";if(key==="history")renderPrescriptionHistory();refreshAllCardStatuses();if(key==="history")renderReportedHistory();if(key!=="add"&&!supplementTarget&&!editingReport){form.hidden=true;manual.open=true;nextActions.hidden=false;}setupStatus.textContent=key==="history"?"":"Review prescriptions and reminder times.";}
@@ -1769,7 +1768,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       }
       portalNav.replaceChildren();portalTop.replaceChildren();
       const collapse=document.createElement("button");collapse.type="button";collapse.className="portal-collapse";collapse.textContent="☰";collapse.setAttribute("aria-label","Toggle navigation");collapse.setAttribute("aria-expanded","true");collapse.onclick=()=>{const shell=portalNav.parentElement;const closed=shell.classList.toggle("nav-collapsed");collapse.setAttribute("aria-expanded",String(!closed));};portalNav.append(collapse);
-      const links=[["schedule","▦","Today's Schedule",()=>finish.click()],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;s.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyBrowser.scrollIntoView({block:"start"});}],["connections","↔","My Connected Health Records",()=>selectWorkspace("connections")],["health","♡","My Health Information",()=>selectWorkspace("health")],["share","▧","SMART Health Link",()=>selectWorkspace("share")]];
+      const links=[["schedule","▦","Today's Schedule",()=>finish.click()],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;s.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyBrowser.scrollIntoView({block:"start"});}],["connections","↔","My Connected Health Records",()=>selectWorkspace("connections")],["health","♡","My Health Information – SMART Health Link",()=>selectWorkspace("health")]];
       links.forEach(([key,icon,label,fn])=>{const b=document.createElement("button");b.type="button";b.title=label;b.setAttribute("aria-label",label);const glyph=document.createElement("span");glyph.className="nav-glyph";glyph.textContent=icon;glyph.setAttribute("aria-hidden","true");const t=document.createElement("span");t.className="nav-label";t.textContent=label;b.append(glyph,t);b.onclick=fn;portalNav.append(b);navButtons.set(key,b);});
       const topAdd=document.createElement("button");topAdd.type="button";topAdd.textContent="+ Add Medication";topAdd.onclick=openAdd;portalTop.append(topAdd);selectWorkspace("medications");form.hidden=true;manual.open=true;
 
@@ -2247,7 +2246,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const reason=document.createElement("p");reason.textContent=flag.reasons.join(" ");node.append(reason);
     }
     // Group records while preserving individual dated history.
-    // Viewing and sharing are independent selections. Observations are partitioned by LOINC/category.
+    // One review selection serves as the explicit sharing preview. Upload only after user confirmation.
+    // Observations are partitioned by LOINC/category; missing information never means clinical absence.
     function buildHealthPicker(data){
       const specs=[["Height",["8302-2"]],["Weight",["29463-7","3141-9"]],["BMI",["39156-5"]],["Blood pressure",["85354-9","55284-4","8480-6","8462-4"]],["Heart rate",["8867-4"]],["Respiratory rate",["9279-1"]],["Oxygen saturation",["2708-6","59408-5"]],["Temperature",["8310-5"]]];
       const buckets=new Map(specs.map(([n])=>[n,[]]));["Other vital signs","Laboratory results","Other observations"].forEach(n=>buckets.set(n,[]));
@@ -2262,45 +2262,76 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         }
         if(key&&data.errors?.[key])return "unavailable";
         if(key&&(data.warnings?.[key]||k==="medications"&&data.medicationWarning))return "warning";
-        return "available";
+        return get().length?"available":"empty";
       }
-      const shareable=([n,k,get])=>{const state=status(n,k,get);return state==="available"||state==="warning"&&get().length>0;};
-      const stateLabel=state=>({unavailable:"Unavailable",warning:"May be incomplete","not-requested":"Not requested"})[state]||"";
-      const redraw=[];
-      function picker(id,sharing){
-        const host=document.getElementById(id);host.replaceChildren();const grid=document.createElement("div");grid.className="health-grid";host.append(grid);const left=document.createElement("div"),right=document.createElement("div");grid.append(left,right);const selected=new Set();
-        const heading=document.createElement("h3");heading.textContent=sharing?"Choose what to share":"Choose what to display";left.append(heading);
-        const controls=new Map();let includeReconciliation=null;
-        const available=defs.filter(d=>sharing?shareable(d):!["unavailable","not-requested"].includes(status(...d)));
-        function draw(){right.replaceChildren();const h=document.createElement("h3");h.textContent=sharing?"Sharing preview":"Selected health information";right.append(h);if(!selected.size){const p=document.createElement("p");p.textContent="Select one or more categories.";right.append(p);}
-          defs.forEach(([n,key,get,label])=>{if(!selected.has(n))return;const title=document.createElement("h4");title.textContent=n+(status(n,key,get)==="warning"?" · May be incomplete":"");right.append(title);const rows=get().slice();const date=x=>x.effectiveDateTime||x.effectivePeriod?.end||x.occurrenceDateTime||x.authoredOn||x.recordedDate||"";rows.sort((a,b)=>(Date.parse(date(b))||0)-(Date.parse(date(a))||0));const ul=document.createElement("ul");right.append(ul);if(!rows.length){const li=document.createElement("li");li.textContent=status(n,key,get)==="warning"?"No records returned; results may be incomplete.":"No records returned by this search.";ul.append(li);}rows.forEach(x=>{const li=document.createElement("li");li.textContent=label(x)+(date(x)?" · "+date(x).slice(0,10):"");if(key==="medications"&&(!sharing||includeReconciliation?.checked)){const flag=getReconciliationFlag(x);if(flag){li.classList.add("reconciliation-marked");const box=document.createElement("div");box.className="reconciliation-flag";setReconciliationBox(box,flag);li.append(box);}}ul.append(li);});});
-          if(sharing&&includeReconciliation){includeReconciliation.disabled=!selected.has("Imported prescriptions");}
+      // A successful empty search can be selected to communicate missing information; denied and
+      // unrequested resources cannot be included. Warnings always accompany the returned data.
+      const selectable=d=>!["unavailable","not-requested"].includes(status(...d));
+      const stateLabel=(state,hasRecords,key)=>state==="empty"&&key==="reportedStatements"?"No patient-reported entries added":state==="warning"?(hasRecords?"May be incomplete":"Not available — no records returned; results may be incomplete"):({unavailable:"Not available — retrieval unavailable","not-requested":"Not available — not requested",empty:"Not available — no records returned"})[state]||"";
+      const host=document.getElementById("health-picker"),shareHost=document.getElementById("share-picker");
+      host.replaceChildren();shareHost.replaceChildren();
+      const grid=document.createElement("div");grid.className="health-grid";host.append(grid);
+      const left=document.createElement("div"),right=document.createElement("div");grid.append(left,right);
+      const selected=new Set(),controls=new Map();
+      const heading=document.createElement("h3");heading.textContent="Choose health information";left.append(heading);
+      const availability=document.createElement("p");availability.className="muted";availability.textContent="Not available means information was not returned or could not be retrieved. It does not mean the patient has no such conditions, allergies or medications.";left.append(availability);
+      const shareSelection=document.createElement("p");shareSelection.className="muted";shareHost.append(shareSelection);
+      const shareLabel=document.createElement("label");shareLabel.className="choice-inline";
+      const includeReconciliation=document.createElement("input");includeReconciliation.type="checkbox";includeReconciliation.checked=true;includeReconciliation.disabled=true;
+      shareLabel.append(includeReconciliation,document.createTextNode("Include medication reconciliation concerns in the QR summary"));shareHost.append(shareLabel);
+      function draw(){
+        for(const d of defs){
+          const [n,k,get]=d,ui=controls.get(n),state=status(n,k,get);
+          ui.input.disabled=!selectable(d);if(ui.input.disabled)selected.delete(n);
+          ui.input.checked=selected.has(n);
+          const label=stateLabel(state,get().length>0,k);ui.label.textContent=n+(label?" · "+label:"");
         }
-        function button(t,fn){const b=document.createElement("button");b.type="button";b.textContent=t;b.className="secondary-action";b.onclick=fn;left.append(b);}
-        button("Select all",()=>{available.forEach(([n])=>selected.add(n));controls.forEach(i=>i.checked=!i.disabled);draw();});button("Clear",()=>{selected.clear();controls.forEach(i=>i.checked=false);draw();});
-        defs.forEach(d=>{const [n,k,get]=d,state=status(n,k,get);const l=document.createElement("label"),i=document.createElement("input");l.className="choice-inline";i.type="checkbox";i.disabled=!available.includes(d);l.append(i,document.createTextNode(n+(stateLabel(state)?" · "+stateLabel(state):"")));left.append(l);controls.set(n,i);i.onchange=()=>{if(i.disabled)return;if(i.checked)selected.add(n);else selected.delete(n);draw();};});
-        ["Body measurements","Vital signs"].forEach((name,j)=>{const names=specs.slice(j?3:0,j?8:3).map(([n])=>n).concat(j?["Other vital signs"]:[]).filter(n=>!controls.get(n).disabled);if(names.length)button("Select "+name.toLowerCase(),()=>{names.forEach(n=>{selected.add(n);controls.get(n).checked=true;});draw();});});
-        if(sharing){const label=document.createElement("label");label.className="choice-inline";includeReconciliation=document.createElement("input");includeReconciliation.type="checkbox";includeReconciliation.checked=true;includeReconciliation.disabled=true;includeReconciliation.onchange=draw;label.append(includeReconciliation,document.createTextNode("Include medication reconciliation concerns with selected prescriptions"));left.append(label);}
-        button("Refresh preview",draw);redraw.push(draw);draw();
-        if(sharing)selectedShareData=()=>{
-          if(!selected.size){document.getElementById("share-status").textContent="Select at least one available category to share.";return null;}
-          const out={patient:data.patient,problems:[],allergies:[],medications:[],reportedStatements:[],immunizations:[],results:[],selectedSections:[],selectedNames:[],source:sourceTitle(data.kind),importNotes:[],reconciliationFlags:[]};
-          defs.forEach(d=>{const [n,k,get]=d;if(selected.has(n)&&shareable(d)){out[k].push(...get());out.selectedNames.push(n);if(!out.selectedSections.includes(k))out.selectedSections.push(k);}});
-          if(!out.selectedNames.length){document.getElementById("share-status").textContent="No selected category has available information to share.";return null;}
-          if(includeReconciliation?.checked)out.reconciliationFlags=out.medications.map(getReconciliationFlag).filter(Boolean);
-          for(const key of Object.keys(data.errors||{}))out.importNotes.push(clinicalCategoryLabel(key)+": unavailable; not included.");
-          for(const key of Object.keys(data.warnings||{}))out.importNotes.push(clinicalCategoryLabel(key)+": search warning; returned records may be incomplete.");
-          if(data.epic)out.importNotes.push("Epic observation searches covered vital signs and laboratory results only.");
-          return out;
-        };
+        right.replaceChildren();const h=document.createElement("h3");h.textContent="Selected health information";right.append(h);
+        if(!selected.size){const p=document.createElement("p");p.textContent="Select one or more categories to review.";right.append(p);}
+        defs.forEach(([n,key,get,label])=>{
+          if(!selected.has(n))return;
+          const state=status(n,key,get),rows=get().slice(),statusText=stateLabel(state,rows.length>0,key);
+          const title=document.createElement("h4");title.textContent=n+(state==="warning"&&rows.length?" · May be incomplete":"");right.append(title);
+          const date=x=>x.effectiveDateTime||x.effectivePeriod?.end||x.occurrenceDateTime||x.authoredOn||x.recordedDate||"";
+          rows.sort((a,b)=>(Date.parse(date(b))||0)-(Date.parse(date(a))||0));
+          const ul=document.createElement("ul");right.append(ul);
+          if(!rows.length){const li=document.createElement("li");li.textContent=statusText||"Not available — no records returned";ul.append(li);}
+          rows.forEach(x=>{const li=document.createElement("li");li.textContent=label(x)+(date(x)?" · "+date(x).slice(0,10):"");
+            if(key==="medications"){const flag=getReconciliationFlag(x);if(flag){li.classList.add("reconciliation-marked");const box=document.createElement("div");box.className="reconciliation-flag";setReconciliationBox(box,flag);li.append(box);}}
+            ul.append(li);
+          });
+        });
+        includeReconciliation.disabled=!!data.multi||!selected.has("Imported prescriptions");
+        const names=defs.filter(d=>selected.has(d[0])&&selectable(d)).map(d=>d[0]);
+        shareSelection.textContent=names.length?"Selected for the next QR code: "+names.join(", ")+".": "Select health information above to share.";
+        if(!data.multi&&selected.has("Imported prescriptions")&&!includeReconciliation.checked)shareSelection.textContent+=" Reconciliation concerns remain visible above but will not be included in the QR summary.";
       }
-      picker("health-picker",false);picker("share-picker",true);refreshHealthPreviews=()=>redraw.forEach(draw=>draw());
+      function button(t,fn){const b=document.createElement("button");b.type="button";b.textContent=t;b.className="secondary-action";b.onclick=fn;left.append(b);}
+      button("Select all",()=>{defs.filter(selectable).forEach(([n])=>selected.add(n));draw();});
+      button("Clear",()=>{selected.clear();draw();});
+      defs.forEach(d=>{const [n]=d,l=document.createElement("label"),i=document.createElement("input"),label=document.createElement("span");l.className="choice-inline";i.type="checkbox";l.append(i,label);left.append(l);controls.set(n,{input:i,label});i.onchange=()=>{if(i.disabled)return;if(i.checked)selected.add(n);else selected.delete(n);draw();};});
+      ["Body measurements","Vital signs"].forEach((name,j)=>{const names=specs.slice(j?3:0,j?8:3).map(([n])=>n).concat(j?["Other vital signs"]:[]).filter(n=>defs.some(d=>d[0]===n&&selectable(d)));if(names.length)button("Select "+name.toLowerCase(),()=>{names.forEach(n=>selected.add(n));draw();});});
+      includeReconciliation.onchange=draw;
+      button("Refresh preview",draw);
+      refreshHealthPreviews=draw;draw();
+      selectedShareData=()=>{
+        if(data.multi)return null;
+        if(!selected.size){document.getElementById("share-status").textContent="Select at least one available category above to share.";return null;}
+        const out={patient:data.patient,problems:[],allergies:[],medications:[],reportedStatements:[],immunizations:[],results:[],selectedSections:[],selectedNames:[],source:sourceTitle(data.kind),importNotes:[],reconciliationFlags:[]};
+        defs.forEach(d=>{const [n,k,get]=d;if(selected.has(n)&&selectable(d)){const rows=get();out[k].push(...rows);out.selectedNames.push(n);if(!out.selectedSections.includes(k))out.selectedSections.push(k);if(!rows.length)out.importNotes.push(n+": "+(k==="reportedStatements"?"no patient-reported entries added":"not available — no records returned"+(status(n,k,get)==="warning"?"; results may be incomplete":""))+".");}});
+        if(!out.selectedNames.length){document.getElementById("share-status").textContent="No selected categories can be shared.";return null;}
+        if(includeReconciliation.checked)out.reconciliationFlags=out.medications.map(getReconciliationFlag).filter(Boolean);
+        for(const key of Object.keys(data.errors||{}))out.importNotes.push(clinicalCategoryLabel(key)+": unavailable; not included.");
+        for(const key of Object.keys(data.warnings||{}))out.importNotes.push(clinicalCategoryLabel(key)+": search warning; returned records may be incomplete.");
+        if(data.epic)out.importNotes.push("Epic observation searches covered vital signs and laboratory results only.");
+        return out;
+      };
     }
     function groupedHealth(id,items,key,label){
       const list=document.getElementById(id);list.replaceChildren();
       const groups=new Map();items.forEach(x=>{const k=key(x);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x);});
       const date=x=>x.effectiveDateTime||x.effectivePeriod?.end||x.occurrenceDateTime||"";
-      if(!items.length){const li=document.createElement("li");li.textContent="None recorded";list.append(li);}
+      if(!items.length){const li=document.createElement("li");li.textContent="Not available — no records returned";list.append(li);}
       [...groups].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([name,records])=>{
         records.sort((a,b)=>(Date.parse(date(b))||0)-(Date.parse(date(a))||0));
         const li=document.createElement("li"),details=document.createElement("details"),summary=document.createElement("summary");li.append(details);details.append(summary);list.append(li);
@@ -2313,7 +2344,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       list.textContent = "";
       if (!items.length) {
         var empty = document.createElement("li");
-        empty.textContent = "None recorded";
+        empty.textContent = "Not available — no records returned";
         list.appendChild(empty);
         return;
       }
@@ -2513,7 +2544,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       if(resource.component?.length)return name+": "+resource.component.map(x=>(codeText(x.code)||"Component")+" "+(x.valueQuantity?.value!=null?Number(Number(x.valueQuantity.value).toFixed(2))+" "+(x.valueQuantity.unit||""):codeText(x.valueCodeableConcept)||x.valueString||"Value not recorded")).join("; ");
       if(resource.valueCodeableConcept)return name+": "+codeText(resource.valueCodeableConcept);
       if (resource.valueString) return name + ": " + resource.valueString;
-      return name;
+      return name + ": Not available (value not recorded)"+(codeText(resource.dataAbsentReason)?" — "+codeText(resource.dataAbsentReason):"");
     }
 
     function formatName(patient) {

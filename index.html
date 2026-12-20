@@ -286,7 +286,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .med-status-reminder-detail{font-size:.84rem;color:var(--muted)}
 .med-status-note{display:block;padding:0 14px 11px;color:var(--muted);font-size:.8rem}
 @media(max-width:400px){.med-status-cell{padding:11px 9px}.med-status-caption{font-size:.75rem}.med-status-value{font-size:.83rem;padding:3px 6px}.med-status-reminder,.med-status-note{padding-left:10px;padding-right:10px}}
-</style>
+    .prescribed-schedule-options{margin:12px 0 0;padding:9px 12px;border:1px solid #d7e5e1;border-radius:8px}.prescribed-schedule-options summary{cursor:pointer;color:#285e56;font-weight:600}.prescribed-schedule-options p{margin:8px 0}.prescribed-schedule-options[hidden]{display:none!important}
+  </style>
 </head>
 <body>
   <main>
@@ -1120,7 +1121,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const target=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):m.patientReported?null:m;
           const localOnly=m.patientReported&&!m.sourceOrderId;
           const linked=target&&linkedStatus.get(target);
-          const eligible=localOnly||!!(linked&&!crossIssues.has(target)&&!duplicateOrder(target)&&(m.patientReported||!hasScheduledDoseRecords(target)));
+          // A complete prescribed clock-time schedule is already accepted by the Taking review.
+          // Calendar navigation should review that medication, not launch a new local prescription.
+          const directImported=target&&!m.patientReported&&plans.get(target)?.prescribedClockTimes&&!reported.some(x=>x.sourceOrderId===target.id)&&discrepancyReports.get(target)?.status!=="open";
+          const eligible=localOnly||!!(linked&&!directImported&&!crossIssues.has(target)&&!duplicateOrder(target)&&(m.patientReported||!hasScheduledDoseRecords(target)));
           const label=eligible?(unscheduled?"Set reminder schedule":"Edit medication & reminders"):"Review medication";
           const actions=add(parent,"div","","schedule-med-actions");
           const button=btn(actions,label,()=>{
@@ -1723,7 +1727,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           else if(plan.prn){title=source.patientReported?"Dose tracking only":"As-needed tracking";detail="No fixed dose reminders.";tone="status-neutral";}
           else if(plan.end&&plan.end<dateKey(new Date())){title="Schedule ended";detail="Review current instructions before creating a new schedule.";tone="status-neutral";}
           else if(typeof plan.times!=="function"||!plan.times().length)detail="Enter all required reminder times.";
-          else {title="Schedule set";tone="status-positive";detail=(linked?"Patient-reported schedule. ":"")+(plan.start&&plan.start>dateKey(new Date())?"Starts "+plan.start+". ":"")+(prefs.enabled?"Alerts require the open app.":"Alerts can be enabled in Alert Center.");}
+          else {title="Schedule set";tone="status-positive";detail=(linked?"Patient-reported schedule. ":plan.prescribedClockTimes?"Using the times in your prescription. ":"")+(plan.start&&plan.start>dateKey(new Date())?"Starts "+plan.start+". ":"")+(prefs.enabled?"Alerts require the open app.":"Alerts can be enabled in Alert Center.");}
         }
         const flag=getReconciliationFlag(order);setReconciliationBox(ui.flagBox,flag,false);ui.host.classList.toggle("reconciliation-marked",!!flag);
         const historyFlag=historyBrowserFlags.get(order);if(historyFlag){setReconciliationBox(historyFlag.box,flag,false);historyFlag.record.classList.toggle("reconciliation-marked",!!flag);}
@@ -1735,14 +1739,28 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(ui.reminderValue.textContent!==title)ui.reminderValue.textContent=title;
         ui.reminderValue.className=tone;
         if(ui.reminderDetail.textContent!==detail)ui.reminderDetail.textContent=detail;
+        const fixed=plans.get(order);
+        if(fixed?.prescribedClockTimes){
+          const fromPrescription=title==="Schedule set"&&!linked;
+          fixed.preview.textContent=(fromPrescription?"Scheduled from your prescription: ":"Prescribed reminder time"+(fixed.times().length>1?"s":"")+": ")+fixed.times().map(fmt).join(", ")+(fixed.days?" ("+fixed.days.join(", ")+")":"");
+          fixed.viewCalendar.hidden=!fromPrescription;
+        }
+        refreshLinkedStatus(order);
       }
       function refreshAllCardStatuses(){cardStatuses.forEach((_,order)=>refreshCardStatus(order));}
-      function updateLinked(order){
-        if(!order)return;
-        refreshCardStatus(order);
+      function updateLinked(order){if(order)refreshCardStatus(order);}
+      function refreshLinkedStatus(order){
         const ui=linkedStatus.get(order),r=reported.find(x=>x.sourceOrderId===order.id);
         if(!ui)return;
         ui.button.textContent=r?"Edit my confirmed instructions & schedule":historical(order)?"Enter my confirmed current instructions & set reminders":missingImportedDetails(order)?"Enter my known instructions & set reminders":"Set my reminder schedule";
+        if(ui.fixedActions){
+          const disputed=discrepancyReports.get(order)?.status==="open";
+          ui.fixedActions.hidden=reviews.get(order)!=="Taking"&&!r;
+          ui.fixedHeading.textContent=r?"Edit my separate confirmed schedule":disputed?"Enter a separate confirmed schedule":"Change confirmed reminder schedule (optional)";
+          ui.button.textContent=r?"Edit my confirmed instructions & schedule":disputed?"Enter confirmed current instructions":"Enter a different clinician-confirmed schedule";
+          ui.message.hidden=!r;
+          if(!r){ui.message.textContent="";return;}
+        }else ui.message.hidden=false;
         if(!r){ui.message.textContent="No patient-reported schedule added. Your EHR record is unchanged.";return;}
         const p=plans.get(r),taking=reviews.get(r)==="Taking";
         const adjustment=(intervalChanges.get(r)||[]).slice(-1)[0];
@@ -2143,10 +2161,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const plan={start:t.boundsPeriod?.start,end:treatmentEndDate(m)||t.boundsPeriod?.end};
         if((plan.start&&!/^\d{4}-\d{2}-\d{2}$/.test(plan.start))||(plan.end&&!/^\d{4}-\d{2}-\d{2}$/.test(plan.end)))return;
         if(t.count&&(!plan.start||!plan.end))return;
-        if(t.period===1&&t.periodUnit==="d"&&!t.dayOfWeek?.length&&imported.length===t.frequency&&imported.every(validTime)){
-          plan.times=()=>imported.map(v=>v.slice(0,5));reminderNode("p","Reminder times imported: "+plan.times().join(", ")); 
-        }else if(t.period===1&&t.periodUnit==="wk"&&t.frequency===1&&t.dayOfWeek?.length===1&&imported.length===1&&imported.every(validTime)){
-          plan.days=t.dayOfWeek;plan.times=()=>imported.map(v=>v.slice(0,5));reminderNode("p","Weekly reminder imported: "+plan.days.join(", ")+" "+plan.times().join(", "));
+        if(t.period===1&&t.periodUnit==="d"&&!t.dayOfWeek?.length&&imported.length===t.frequency&&imported.length>0&&imported.every(validTime)&&new Set(imported.map(v=>v.slice(0,5))).size===imported.length){
+          plan.prescribedClockTimes=true;plan.times=()=>imported.map(v=>v.slice(0,5));
+        }else if(t.period===1&&t.periodUnit==="wk"&&t.frequency===1&&t.dayOfWeek?.length===1&&["sun","mon","tue","wed","thu","fri","sat"].includes(t.dayOfWeek[0])&&imported.length===1&&imported.every(validTime)){
+          plan.prescribedClockTimes=true;plan.days=t.dayOfWeek;plan.times=()=>imported.map(v=>v.slice(0,5));
         }else if(simple&&supportedHourlyInterval(t.period)){
           const label=reminderNode("label","First scheduled dose time (consistent with your prescription)");const input=document.createElement("input");input.type="time";label.append(input);
           const dl=reminderNode("label","First scheduled dose date");const di=document.createElement("input");di.type="date";di.value=dateKey(new Date());dl.append(di);
@@ -2158,8 +2176,23 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         }else return;
         // Preview the same fixed reminder times used by the dashboard.
         const preview=reminderNode("p","");preview.setAttribute("role","status");
+        if(plan.prescribedClockTimes){
+          plan.preview=preview;
+          const view=reminderNode("button","View my medication calendar");view.type="button";view.className="secondary-action";view.hidden=true;view.onclick=()=>finish.click();plan.viewCalendar=view;
+          const ui=linkedStatus.get(m);
+          if(ui){
+            // Keep optional replacement instructions behind a clearly labelled disclosure.
+            // The ordinary Yes review does not create a supplemental patient-reported order.
+            const options=document.createElement("details"),heading=document.createElement("summary"),guidance=document.createElement("p");
+            options.className="prescribed-schedule-options";heading.textContent="Change confirmed reminder schedule (optional)";
+            guidance.className="muted";guidance.textContent="Your imported prescription already includes reminder times. Only enter a separate schedule if you have different, current clinician-confirmed instructions.";
+            ui.button.before(options);options.append(heading,guidance,ui.button);
+            ui.fixedActions=options;ui.fixedHeading=heading;options.hidden=true;ui.message.hidden=true;
+          }
+        }
         function updatePreview(){
           const times=plan.times();
+          if(plan.prescribedClockTimes){const active=reviews.get(m)==="Taking"&&currentConfirmed().includes(m)&&!needsAction(m)&&(!plan.end||plan.end>=dateKey(new Date()));preview.textContent=(active?"Scheduled from your prescription: ":"Prescribed reminder time"+(times.length>1?"s":"")+": ")+times.map(fmt).join(", ")+(plan.days?" ("+plan.days.join(", ")+")":"");plan.viewCalendar.hidden=!active;return;}
           preview.textContent=times.length?(supportedHourlyInterval(plan.intervalHours)?"Automatically recurring every "+plan.intervalHours+" hours from "+displayMoment(intervalAnchorAt(plan.anchor))+". The calendar calculates all later reminders.":"Planned reminders: "+times.map(fmt).join(", ")+(plan.days?" ("+plan.days.join(", ")+")":"")):"Enter all required reminder times.";
         }
         const night=reminderNode("p","");night.className="issue-warning";const refresh=()=>{updatePreview();night.textContent=(supportedHourlyInterval(plan.intervalHours)?intervalOccurrences(intervalAnchorAt(plan.anchor),plan.intervalHours*3600000,intervalAnchorAt(plan.anchor),intervalAnchorAt(plan.anchor)+48*3600000).map(t=>clock(new Date(t))):plan.times()).some(overnight)?"This schedule includes overnight doses. Adjust the starting time if consistent with your prescription, or clarify with your clinician. Do not skip prescribed doses.":"";};reminderFields.addEventListener("input",refresh);routine.addEventListener("input",refresh);refresh();

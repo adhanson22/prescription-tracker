@@ -287,6 +287,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .med-status-note{display:block;padding:0 14px 11px;color:var(--muted);font-size:.8rem}
 @media(max-width:400px){.med-status-cell{padding:11px 9px}.med-status-caption{font-size:.75rem}.med-status-value{font-size:.83rem;padding:3px 6px}.med-status-reminder,.med-status-note{padding-left:10px;padding-right:10px}}
     .prescribed-schedule-options{margin:12px 0 0;padding:9px 12px;border:1px solid #d7e5e1;border-radius:8px}.prescribed-schedule-options summary{cursor:pointer;color:#285e56;font-weight:600}.prescribed-schedule-options p{margin:8px 0}.prescribed-schedule-options[hidden]{display:none!important}
+      .medication-review-schedule h4{margin:14px 0 6px;color:#244b43;font-size:1rem}
+    .reconciliation-actions:has(>h4:not([hidden])){margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
   </style>
 </head>
 <body>
@@ -1708,6 +1710,20 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         make(panel,"small","med-status-note","The original prescription remains unchanged.");
         const flagBox=make(panel,"div","reconciliation-flag");flagBox.hidden=true;cardStatuses.set(order,{patientValue,reminderValue,reminderDetail,host:card,flagBox});
       }
+      // Keep routine acceptance simple; place the actual reconciliation actions before
+      // the current-use/schedule controls whenever a prescription has a concern.
+      // This is presentation only: reporting or messaging is not a prerequisite for a separate confirmed schedule.
+      function refreshMedicationActionOrder(order,flag,ui){
+        const scheduling=ui.scheduleArea,reconciliation=ui.reconciliationArea;
+        if(!scheduling||!reconciliation)return;
+        const prioritized=!!flag||needsAction(order);
+        ui.scheduleHeading.hidden=!prioritized;ui.reconciliationHeading.hidden=!prioritized;
+        if(prioritized){
+          if(reconciliation.nextElementSibling!==scheduling)ui.host.insertBefore(reconciliation,scheduling);
+        }else if(scheduling.nextElementSibling!==reconciliation){
+          ui.host.insertBefore(reconciliation,scheduling.nextSibling);
+        }
+      }
       // Display only existing review/plan state; this comparison never changes medication or reminder data.
       function refreshCardStatus(order){
         const ui=cardStatuses.get(order);if(!ui)return;
@@ -1730,6 +1746,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           else {title="Schedule set";tone="status-positive";detail=(linked?"Patient-reported schedule. ":plan.prescribedClockTimes?"Using the times in your prescription. ":"")+(plan.start&&plan.start>dateKey(new Date())?"Starts "+plan.start+". ":"")+(prefs.enabled?"Alerts require the open app.":"Alerts can be enabled in Alert Center.");}
         }
         const flag=getReconciliationFlag(order);setReconciliationBox(ui.flagBox,flag,false);ui.host.classList.toggle("reconciliation-marked",!!flag);
+        refreshMedicationActionOrder(order,flag,ui);
         const historyFlag=historyBrowserFlags.get(order);if(historyFlag){setReconciliationBox(historyFlag.box,flag,false);historyFlag.record.classList.toggle("reconciliation-marked",!!flag);}
         const group=historyBrowserGroups.get(order);if(group){const count=group.orders.filter(x=>getReconciliationFlag(x)).length;group.indicator.hidden=!count;group.indicator.textContent=count?"Reconciliation needed ("+count+")":"";}
         const historyReview=historyReviewLabels.get(order);if(historyReview)historyReview.textContent=" · Patient: "+review;
@@ -1967,7 +1984,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const button=(parent,text,fn)=>{const b=el(parent,"button",text,"secondary-action");b.type="button";b.onclick=fn;return b;};
         const input=(parent,title,type="text")=>{const l=el(parent,"label",title+" "),i=el(l,type==="textarea"?"textarea":"input");if(type!=="textarea")i.type=type;return i;};
         const choices=(parent,title,values)=>{const l=el(parent,"label",title+" "),select=el(l,"select");for(const v of ["",...values]){const o=el(select,"option",v||"Select an option");o.value=v;}return select;};
-        const area=el(card,"section","","reconciliation-actions"),summaryLine=el(area,"p","","muted");summaryLine.setAttribute("role","status");
+        const area=el(card,"section","","reconciliation-actions");
+        const actionHeading=el(area,"h4","Review prescription concerns");actionHeading.hidden=true;
+        const ui=cardStatuses.get(m);if(ui){ui.reconciliationArea=area;ui.reconciliationHeading=actionHeading;}
+        const summaryLine=el(area,"p","","muted");summaryLine.setAttribute("role","status");
         const actionFeedback=el(area,"p","","reconciliation-feedback");actionFeedback.hidden=true;actionFeedback.setAttribute("role","status");actionFeedback.setAttribute("tabindex","-1");
         const actions=el(area,"div","","reconciliation-buttons");
         const reportPanel=el(area,"div","","discrepancy-panel");reportPanel.hidden=true;
@@ -2086,13 +2106,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(m.statusReason)node("p","Status reason: "+codeText(m.statusReason));
         const period=ds[0]?.timing?.repeat?.boundsPeriod;
         if(period?.start||period?.end)node("p","Prescribed treatment period: "+(period.start||"Not recorded")+" to "+(period.end||"Not recorded"));
+        const scheduling=node("div","");scheduling.className="medication-review-schedule";
+        function scheduleNode(tag,text){const n=document.createElement(tag);n.textContent=text;scheduling.append(n);return n;}
+        const scheduleHeading=scheduleNode("h4","Confirm current use & set calendar reminders");scheduleHeading.hidden=true;
+        const actionUI=cardStatuses.get(m);actionUI.scheduleArea=scheduling;actionUI.scheduleHeading=scheduleHeading;
         if(historical(m)){
-          if(recordedTreatmentEnded(m)){node("p","Please confirm whether you are still taking this medication. If you are, you can set a separate reminder schedule using your confirmed current instructions.");}
-          else node("p","This is a historical prescription. Historical instructions are not current dosing advice.");
-          const field=node("fieldset",""),legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";field.append(legend);const choices=document.createElement("div");choices.className="history-choices";field.append(choices);
-          const feedback=node("p","");feedback.className="issue-warning";
-          const resume=node("button","Enter my confirmed current instructions & set reminders");resume.type="button";resume.className="secondary-action";resume.hidden=true;resume.onclick=()=>{if(crossIssues.has(m)){feedback.textContent="Verify the cross-source discrepancy before entering current instructions.";return;}openSupplement(m,card,null,reported.find(x=>x.sourceOrderId===m.id)||null);};
-           const historyStatus=node("p","No patient-reported schedule added. Original EHR record remains unchanged.");historyStatus.className="muted";historyStatus.setAttribute("role","status");linkedStatus.set(m,{button:resume,message:historyStatus,host:card});
+          if(recordedTreatmentEnded(m)){scheduleNode("p","Please confirm whether you are still taking this medication. If you are, you can set a separate reminder schedule using your confirmed current instructions.");}
+          else scheduleNode("p","This is a historical prescription. Historical instructions are not current dosing advice.");
+          const field=scheduleNode("fieldset",""),legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";field.append(legend);const choices=document.createElement("div");choices.className="history-choices";field.append(choices);
+          const feedback=scheduleNode("p","");feedback.className="issue-warning";
+          const resume=scheduleNode("button","Enter my confirmed current instructions & set reminders");resume.type="button";resume.className="secondary-action";resume.hidden=true;resume.onclick=()=>{if(crossIssues.has(m)){feedback.textContent="Verify the cross-source discrepancy before entering current instructions.";return;}openSupplement(m,card,null,reported.find(x=>x.sourceOrderId===m.id)||null);};
+           const historyStatus=scheduleNode("p","No patient-reported schedule added. Original EHR record remains unchanged.");historyStatus.className="muted";historyStatus.setAttribute("role","status");linkedStatus.set(m,{button:resume,message:historyStatus,host:card});
            const historyRadios=new Map();
           reviewControls.set(m,value=>{historyRadios.forEach((r,k)=>r.checked=k===value);resume.hidden=value!=="Taking"||crossIssues.has(m);});
           [["Taking","Yes"],["Not taking","No"],["Unsure","Unsure"]].forEach(([value,title])=>{
@@ -2105,9 +2129,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const d=ds[0], t=d?.timing?.repeat;
         const prn=ds.some(x=>x.asNeededBoolean===true||!!x.asNeededCodeableConcept);
         const simple=!duplicate&&m.status==="active"&&m.intent==="order"&&ds.length===1&&d.asNeededBoolean===false&&t?.frequency===1&&t.periodUnit==="h"&&supportedHourlyInterval(t.period)&&Object.keys(t).every(k=>["frequency","period","periodUnit"].includes(k))&&!d.maxDosePerPeriod&&!d.maxDosePerAdministration&&!d.maxDosePerLifetime&&!d.additionalInstruction?.length&&!d.timing?.code&&!d.timing?.event?.length;
-        node("p",prn?"As needed — no automatic dose reminders.":simple?"Choose a starting reminder time consistent with your prescription.":t?.period===1&&t?.periodUnit==="d"&&t?.frequency===2&&!t?.timeOfDay?.length?"Your prescription specifies twice daily. Please select two daily reminder times.":t?.timeOfDay?.length&&!incompleteTiming(d)?"Prescription includes specific reminder times.":"Reminder timing is incomplete or needs review. Confirm the current instructions to set a reminder.");
+        scheduleNode("p",prn?"As needed — no automatic dose reminders.":simple?"Choose a starting reminder time consistent with your prescription.":t?.period===1&&t?.periodUnit==="d"&&t?.frequency===2&&!t?.timeOfDay?.length?"Your prescription specifies twice daily. Please select two daily reminder times.":t?.timeOfDay?.length&&!incompleteTiming(d)?"Prescription includes specific reminder times.":"Reminder timing is incomplete or needs review. Confirm the current instructions to set a reminder.");
         // Record patient review choices locally, separate from the source FHIR order.
-        const label=node("fieldset","");const legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";label.append(legend);
+        const label=scheduleNode("fieldset","");const legend=document.createElement("legend");legend.textContent="Are you currently taking this medication?";label.append(legend);
         // Native radio controls provide keyboard navigation and one clear selection.
         const choices=document.createElement("div");choices.style.display="flex";choices.style.flexWrap="wrap";choices.style.gap="16px";label.append(choices);
         const select=document.createElement("select");select.hidden=true;label.append(select);
@@ -2127,11 +2151,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         // Generate fixed reminder times only for supported structured prescriptions.
         // Never infer a dose; interval reminders can shift only through a separate confirmed calendar action.
         select.addEventListener("change",()=>{if(select.value==="Not reviewed")reviews.delete(m);else reviews.set(m,select.value);reported.filter(x=>x.sourceOrderId===m.id).forEach(x=>reviews.set(x,select.value==="Taking"?"Taking":"Not taking"));updateLinked(m);});
-        card.append(reminderFields);
+        scheduling.append(reminderFields);
          const profile=!duplicateOrder(m)&&!crossIssues.has(m)?supplementProfile(m):null;
          if(profile){
-           const complete=node("button",missingImportedDetails(m)?"Enter my known instructions & set reminders":"Set my reminder schedule");complete.type="button";complete.className="secondary-action";
-           const status=node("p","No patient-reported schedule added. Original EHR record remains unchanged.");status.className="muted";status.setAttribute("role","status");
+           const complete=scheduleNode("button",missingImportedDetails(m)?"Enter my known instructions & set reminders":"Set my reminder schedule");complete.type="button";complete.className="secondary-action";
+           const status=scheduleNode("p","No patient-reported schedule added. Original EHR record remains unchanged.");status.className="muted";status.setAttribute("role","status");
            linkedStatus.set(m,{button:complete,message:status,host:card});
            complete.onclick=()=>openSupplement(m,card,profile,reported.find(x=>x.sourceOrderId===m.id)||null);
          }

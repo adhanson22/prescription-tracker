@@ -315,7 +315,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     .imported-prescription-name{display:block;font-weight:700}
     .imported-prescription-meta{display:block;font-size:.85rem;margin-top:3px;color:#4d625e}
     .imported-prescription-list>li.reconciliation-marked .imported-prescription-meta{color:#9c241e}
-      .health-completeness-note{padding:9px 11px;border:1px solid #d5e2dd;border-radius:7px;background:#f2f6f4;color:#405c53;font-size:.86rem;line-height:1.45;margin:0 0 12px}
+      .preview-refresh-feedback{margin:8px 0;padding:8px 10px;border:1px solid #b9dacf;border-radius:7px;background:#eff8f3;color:#245b49;font-size:.84rem;line-height:1.45}
+    .health-completeness-note{padding:9px 11px;border:1px solid #d5e2dd;border-radius:7px;background:#f2f6f4;color:#405c53;font-size:.86rem;line-height:1.45;margin:0 0 12px}
   </style>
 </head>
 <body>
@@ -2479,7 +2480,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     function buildHealthPicker(data){
       const specs=[["Height",["8302-2"]],["Weight",["29463-7","3141-9"]],["BMI",["39156-5"]],["Blood pressure",["85354-9","55284-4","8480-6","8462-4"]],["Heart rate",["8867-4"]],["Respiratory rate",["9279-1"]],["Oxygen saturation",["2708-6","59408-5"]],["Temperature",["8310-5"]]];
       const buckets=new Map(specs.map(([n])=>[n,[]]));["Other vital signs","Laboratory results","Other observations"].forEach(n=>buckets.set(n,[]));
-      data.results.forEach(o=>{const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);const match=specs.find(([,cs])=>cs.some(x=>codes.includes(x)));const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));buckets.get(match?match[0]:cats.includes("laboratory")?"Laboratory results":cats.includes("vital-signs")?"Other vital signs":"Other observations").push(o);});
+      function refreshObservationBuckets(){
+        // Rebuild the preview from the currently loaded clinical results, not a previous grouping.
+        // Retain the bucket arrays so the selector getters continue to reference them.
+        buckets.forEach(rows=>{rows.length=0;});
+        data.results.forEach(o=>{const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);const match=specs.find(([,cs])=>cs.some(x=>codes.includes(x)));const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));buckets.get(match?match[0]:cats.includes("laboratory")?"Laboratory results":cats.includes("vital-signs")?"Other vital signs":"Other observations").push(o);});
+      }
+      refreshObservationBuckets();
       let defs=[["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",()=>getReportedStatements(),x=>codeText(x.medicationCodeableConcept)+" · Patient-reported status: "+x.status+" · "+(x.note||[]).map(n=>n.text).join("; ")],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine]),["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)]];
       const categoryType={allergies:"AllergyIntolerance",problems:"Condition",immunizations:"Immunization",results:"Observation"};
       function searchKey(n,k){
@@ -2513,7 +2520,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const shareLabel=document.createElement("label");shareLabel.className="choice-inline";
       const includeReconciliation=document.createElement("input");includeReconciliation.type="checkbox";includeReconciliation.checked=true;includeReconciliation.disabled=true;
       shareLabel.append(includeReconciliation,document.createTextNode("Include medication reconciliation concerns in the QR summary"));shareHost.append(shareLabel);
+      const previewFeedback=document.createElement("p");previewFeedback.className="preview-refresh-feedback";previewFeedback.setAttribute("role","status");previewFeedback.hidden=true;
       function draw(){
+        refreshObservationBuckets();previewFeedback.hidden=true;previewFeedback.textContent="";
         for(const d of defs){
           const [n,k,get]=d,ui=controls.get(n),state=status(n,k,get);
           ui.input.disabled=!selectable(d);if(ui.input.disabled)selected.delete(n);
@@ -2557,9 +2566,22 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       button("Select all",()=>{defs.filter(selectable).forEach(([n])=>selected.add(n));draw();});
       button("Clear",()=>{selected.clear();draw();});
       defs.forEach(d=>{const [n]=d,l=document.createElement("label"),i=document.createElement("input"),label=document.createElement("span");l.className="choice-inline";i.type="checkbox";l.append(i,label);left.append(l);controls.set(n,{input:i,label});i.onchange=()=>{if(i.disabled)return;if(i.checked)selected.add(n);else selected.delete(n);draw();};});
-      ["Body measurements","Vital signs"].forEach((name,j)=>{const names=specs.slice(j?3:0,j?8:3).map(([n])=>n).concat(j?["Other vital signs"]:[]).filter(n=>defs.some(d=>d[0]===n&&selectable(d)));if(names.length)button("Select "+name.toLowerCase(),()=>{names.forEach(n=>selected.add(n));draw();});});
+      const shortcuts=[
+        ["medications & supplements",["Imported prescriptions","Patient-reported medications and supplements"]],
+        ["height, weight & BMI",specs.slice(0,3).map(([n])=>n)],
+        ["vital signs",specs.slice(3).map(([n])=>n).concat("Other vital signs")]
+      ];
+      shortcuts.forEach(([name,names])=>{
+        const available=()=>defs.filter(d=>names.includes(d[0])&&selectable(d));
+        if(available().length)button("Select "+name,()=>{available().forEach(d=>selected.add(d[0]));draw();});
+      });
       includeReconciliation.onchange=draw;
-      button("Refresh preview",draw);
+      button("Refresh preview",()=>{
+        draw();
+        previewFeedback.hidden=false;
+        previewFeedback.textContent="Preview refreshed at "+new Date().toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit",second:"2-digit"})+". Includes current selections and loaded records only. Reconnect to retrieve updated EHR records; create a new QR to share changes.";
+      });
+      left.append(previewFeedback);
       refreshHealthPreviews=draw;draw();
       selectedShareData=()=>{
         if(data!==summary||data.multi&&(!activeSources.every(validSnapshot)||activeSources.length!==2||!sameSyntheticPatient(activeSources[0].patient,activeSources[1].patient))){

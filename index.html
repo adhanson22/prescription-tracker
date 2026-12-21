@@ -367,6 +367,18 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     .demo-profile-notice[data-offline="true"]{background:#fff4e5;border-color:#d19b59;color:#713b0c}
     .demo-profile-notice button{margin:8px 0 0 8px}
     .demo-login-actions{display:flex;gap:10px;flex-wrap:wrap}
+    #demo-welcome{text-align:center;max-width:560px;margin:12px auto}
+    #demo-welcome h2,#demo-welcome .intro{margin-left:auto;margin-right:auto}
+    .welcome-mark{width:62px;height:62px;display:grid;place-items:center;margin:0 auto 20px;background:#e6f2ed;border-radius:20px;color:var(--teal);font-size:2.6rem;line-height:1;font-weight:500}
+    .welcome-button{min-width:158px;font-size:1.05rem;padding:13px 28px;margin:6px auto 22px}
+    #demo-welcome .demo-login-note{font-size:.85rem;background:none;border:0;margin:0;padding:0;color:var(--muted)}
+    #demo-provider-picker h2{margin-top:18px}
+    .saved-demo-entry{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+    .saved-demo-entry .demo-login-form{margin:12px 0 0}
+    .schedule-save-box{padding:13px 16px;background:#f1f7f4;border:1px solid #bed5cc;border-radius:10px;margin:12px 0;color:#244f44}
+    .schedule-save-box p{margin:5px 0 0;font-size:.85rem}
+    .schedule-save-box label{font-weight:650}
+    @media(max-width:560px){#demo-provider-picker .connect-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -383,18 +395,35 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     </section>
     <noscript><p class="error">Enable JavaScript to connect to the sandbox.</p></noscript>
     <section id="signed-out" hidden>
-      <h2>Welcome to My Medication Manager</h2>
-      <p class="intro">Choose a fictional patient to open an independent demo medication schedule. Connect a sandbox to import or refresh records when needed.</p>
-      <p class="demo-login-note"><strong>V3 · Synthetic demo access only.</strong> This is a simulated account selector, not secure authentication. Never enter real patient information or passwords.</p>
-      <form id="demo-profile-form" class="demo-login-form">
-        <label for="demo-profile-select">Demo patient<select id="demo-profile-select" required><option value="">Select a fictional patient…</option></select></label>
-        <label for="demo-profile-code">Demo access code<input id="demo-profile-code" type="text" value="demo" readonly><small>Pre-filled sample code; it is not a secret or a password.</small></label>
-        <label class="choice-inline"><input type="checkbox" id="demo-profile-save"> Save a new fictional setup on this browser (including imported medication snapshots and dose history).</label>
-        <p class="muted">Previously saved demo setups open automatically on this browser. Saving is optional and is not private clinical storage.</p>
-        <div class="demo-login-actions"><button type="submit">Open demo schedule</button><button type="button" class="secondary-action" id="forget-demo-profile">Forget selected demo setup</button></div>
-        <p id="demo-profile-status" role="status"></p>
-      </form>
-      <p class="utility-link"><a href="./health.html">Health check</a></p>
+      <div id="demo-welcome">
+        <div class="welcome-mark" aria-hidden="true">+</div>
+        <h2>Welcome to My Medication Manager</h2>
+        <p class="intro">Manage your medications, set up reminders and share selected health information — all in one place.</p>
+        <button type="button" id="demo-sign-in" class="welcome-button">Sign in</button>
+        <p class="demo-login-note">Educational demo using fictional sandbox patients. No real patient information or passwords.</p>
+      </div>
+      <div id="demo-provider-picker" hidden>
+        <button type="button" id="demo-back" class="secondary-action">← Back</button>
+        <h2>Connect your health record</h2>
+        <p class="intro">Choose a sandbox, then select a fictional patient during its sign-in process.</p>
+        <div class="connect-grid">
+          <article class="connect-card"><h3>SMART Health IT</h3><p>Choose a patient from the SMART R4 sandbox.</p><button type="button" id="demo-discover-smart">Connect SMART Health IT</button></article>
+          <article class="connect-card"><h3>Epic MyChart</h3><p>Sign in with a fictional Epic sandbox patient.</p><button type="button" id="demo-discover-epic">Connect Epic MyChart</button></article>
+        </div>
+        <details class="custom-connection"><summary>Use a custom SMART sandbox patient</summary>
+          <form id="demo-discovery-custom"><label for="demo-discovery-iss">SMART Launcher FHIR Base URL<input id="demo-discovery-iss" type="url" required placeholder="Paste the R4 simulator FHIR Base URL"></label><button type="submit">Connect custom patient</button></form>
+        </details>
+        <section class="saved-demo-entry" id="demo-saved-entry">
+          <h3>Return to a saved schedule</h3>
+          <p class="muted">Open a fictional schedule saved on this browser without reconnecting to an EHR. This is not secure account authentication.</p>
+          <p id="demo-no-saves" hidden>No saved demo schedules on this browser yet.</p>
+          <form id="demo-profile-form" class="demo-login-form">
+            <label for="demo-profile-select">Saved patient<select id="demo-profile-select" required><option value="">Select a saved demo patient…</option></select></label>
+            <div class="demo-login-actions"><button type="submit">Open saved schedule</button><button type="button" class="secondary-action" id="forget-demo-profile">Forget selected demo setup</button></div>
+          </form>
+        </section>
+      </div>
+      <p id="demo-profile-status" role="status"></p>
     </section>
 
     <section id="connection-problem" hidden aria-labelledby="connection-problem-heading">
@@ -433,7 +462,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           <input id="linked-custom-iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL">
           <button type="submit">Connect custom SMART patient</button>
         </form>
-        <small>Connect all sources before confirming reminders. Another authorization or removal of a source may reset unsaved session-only local choices. Opt-in saved setups restore only for the same fictional source set and unchanged prescriptions. Synthetic imports are kept only in this tab for up to one hour.</small>
+        <small>Link additional sources before confirming possible overlaps. Saved fictional schedules restore on this browser; changed records require review. Unsaved changes may reset during authorization. Sharing requires recently authorized records.</small>
       </details>
       <section id="med-workspace" aria-labelledby="manager-heading"><div class="workspace-intro"><h2 id="manager-heading">My medications and reminders</h2><p id="manager-intro-copy">Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p></div><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button></section><details id="health-details"><summary>My Health Information</summary><div id="health-demographics"></div><p id="health-source-note"></p><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
       <ul id="problems"></ul>
@@ -470,7 +499,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     var selectedShareData = () => null;
     // Opt-in, synthetic-only per-profile browser storage is separate from SMART OAuth.
     let flushDemoState=()=>{}, disposeDemoManager=()=>{}, restoredDemo=false;
-    let demoPrivacyLocked=false, demoReminderState=()=>({enabled:false,browser:false});
+    let demoPrivacyLocked=false, demoReminderState=()=>({enabled:false,browser:false}), pendingReminderReview=null;
     const demoLockMessage="A medication reminder is available. Unlock the demo screen to review your schedule.";
     function refreshDemoPrivacyStatus(){
       const status=document.getElementById("demo-lock-status"),state=demoReminderState();
@@ -502,7 +531,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       // Deliberately preserve the in-memory schedule and reminder timer; no authentication or data storage changes.
       setDemoPrivacyLock(true);
     });
-    document.getElementById("demo-unlock").addEventListener("click",()=>setDemoPrivacyLock(false));
+    document.getElementById("demo-unlock").addEventListener("click",()=>{setDemoPrivacyLock(false);const review=pendingReminderReview;pendingReminderReview=null;if(review)review();});
     window.addEventListener?.("pagehide",()=>flushDemoState());
     const stableJSON=value=>JSON.stringify(value,(_key,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
     // Keep the full saved snapshot, but ignore nonclinical server bookkeeping when
@@ -546,9 +575,32 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       ["addie-tremblay","Mrs. Addie Tremblay"],["adolfo-marquardt","Mr. Adolfo Marquardt"],["adolph-smith","Mr. Adolph Smith"],
       ["agustin-fonseca","Mr. Agustín Fonseca"],["camila","Camila Maria Lopez"],["zoey","Zoey Phyllis HL7-Demo"]
     ].map(([id,label])=>({id,label}));
-    const profileById=id=>DEMO_PROFILES.find(p=>p.id===id)||null;
+    const PROFILE_STORAGE_PREFIX="med-manager-v3-demo-setup-1:";
+    const dynamicProfileId=(kind,id)=>"ehr-"+kind+"-"+id;
+    function dynamicProfile(id,label){
+      return typeof id==="string"&&/^ehr-(smart|epic)-[A-Za-z0-9.-]{1,64}$/.test(id)&&typeof label==="string"&&label.trim()&&label.length<=200?{id,label}:null;
+    }
+    function profileById(id,label){
+      const preset=DEMO_PROFILES.find(p=>p.id===id);if(preset)return preset;
+      try{const data=JSON.parse(localStorage.getItem(PROFILE_STORAGE_PREFIX+id)||"null");if(data?.profileId===id){const p=dynamicProfile(id,data.profileLabel);if(p)return p;}}catch(_){}
+      return dynamicProfile(id,label);
+    }
+    function allDemoProfiles(){
+      const profiles=[...DEMO_PROFILES];
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(!key?.startsWith(PROFILE_STORAGE_PREFIX))continue;
+        const id=key.slice(PROFILE_STORAGE_PREFIX.length);
+        if(!profiles.some(p=>p.id===id)){const p=profileById(id);if(p)profiles.push(p);}
+      }
+      return profiles;
+    }
+    function savedDemoProfiles(){
+      return allDemoProfiles().filter(p=>localStorage.getItem(PROFILE_STORAGE_PREFIX+p.id)!==null);
+    }
+    function writeDemoSession(profile){sessionStorage.setItem(PROFILE_SESSION_KEY,JSON.stringify({id:profile.id,label:profile.label,save:false}));}
     const PROFILE_SESSION_KEY="med-manager-v3-profile-1",PROFILE_PENDING_KEY="med-manager-v3-pending-1";
-    const profileStorageKey=p=>"med-manager-v3-demo-setup-1:"+p.id;
+    const profileStorageKey=p=>PROFILE_STORAGE_PREFIX+p.id;
     const profileScope=p=>"demo-profile:"+p.id;
     let demoProfile=null,initialSaveRequested=false;
     let activeSources=[],currentImport=null,sourceMetadata=new WeakMap(),linkedExpiryTimer;
@@ -611,7 +663,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       if(saved)localStorage.setItem(profileStorageKey(demoProfile),JSON.stringify({...saved,reviewSources:sources}));
     }
     function sourceBoundElsewhere(profile,source){
-      for(const other of DEMO_PROFILES){
+      for(const other of allDemoProfiles()){
         if(other.id===profile.id)continue;
         let saved;try{saved=readDemoProfileData(other);}catch(_){continue;}
         if(saved&&[...saved.sources,...(saved.reviewSources||[])].some(s=>s.kind===source.kind&&s.patient.id===source.patient.id))return true;
@@ -639,25 +691,76 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     function showProfileError(message){
       document.getElementById("connection-loading").hidden=true;document.getElementById("connection-problem").hidden=true;
       document.getElementById("record").hidden=true;document.getElementById("signed-out").hidden=false;
+      if(message)showDemoPicker();
       document.getElementById("demo-profile-status").textContent=message;
+    }
+    function showDemoPicker(){
+      document.getElementById("demo-welcome").hidden=true;
+      document.getElementById("demo-provider-picker").hidden=false;
+      refreshSavedProfiles();
+    }
+    function refreshSavedProfiles(){
+      const select=document.getElementById("demo-profile-select"),selected=select.value;
+      select.replaceChildren();const first=document.createElement("option");first.value="";first.textContent="Select a saved demo patient…";select.append(first);
+      let profiles=[];try{profiles=savedDemoProfiles();}catch(_){document.getElementById("demo-profile-status").textContent="Browser storage is unavailable. You can still connect a sandbox.";}
+      profiles.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.label+(p.id.startsWith("ehr-")?" · "+(p.id.startsWith("ehr-epic-")?"Epic":"SMART")+" · "+p.id.split("-").slice(2).join("-"):"");select.append(o);});
+      if(profiles.some(p=>p.id===selected))select.value=selected;
+      document.getElementById("demo-profile-form").hidden=!profiles.length;
+      document.getElementById("demo-no-saves").hidden=!!profiles.length;
+    }
+    function startDiscovery(kind,base){
+      try{
+        const url=connectionUrl(kind,base);
+        sessionStorage.clear();
+        sessionStorage.setItem(PROFILE_PENDING_KEY,JSON.stringify({mode:"discover",kind,startedAt:Date.now()}));
+        location.href=url;
+      }catch(error){document.getElementById("demo-profile-status").textContent=error.message||"Could not start the sandbox connection.";}
+    }
+    function readDiscoveryPending(){
+      try{const p=JSON.parse(sessionStorage.getItem(PROFILE_PENDING_KEY)||"null");
+        return p?.mode==="discover"&&["smart","epic"].includes(p.kind)&&Number.isFinite(p.startedAt)&&p.startedAt<=Date.now()&&Date.now()-p.startedAt<LINKED_MAX_MS?p:null;
+      }catch(_){return null;}
+    }
+    function attachDiscoveredPatient(incoming,pending){
+      if(pending.kind!==incoming.kind||!incoming.patient?.id||!identityName(incoming.patient))throw new Error("The authorized sandbox did not return a matching fictional patient context.");
+      const fresh=snapshot(incoming),id=dynamicProfileId(fresh.kind,fresh.patient.id),newProfile=dynamicProfile(id,formatName(fresh.patient));
+      if(!newProfile||!validProfileSnapshot(fresh,newProfile))throw new Error("The sandbox returned incomplete identity or unverifiable prescription records. No records were linked.");
+      const matches=[];
+      for(const p of savedDemoProfiles()){
+        let saved;try{saved=readDemoProfileData(p);}catch(_){continue;}
+        const sources=[...saved.sources,...(saved.reviewSources||[])];
+        const matching=sources.filter(s=>s.kind===fresh.kind&&s.patient.id===fresh.patient.id);
+        if(matching.length){if(!matching.every(s=>sameSyntheticPatient(s.patient,fresh.patient)))throw new Error("This sandbox patient ID differs from the saved identity. The saved setup has not been changed.");matches.push({p,saved});}
+      }
+      if(matches.length>1)throw new Error("More than one saved demo setup matches this patient ID. Open the intended saved schedule and refresh it instead.");
+      if(!matches.length&&localStorage.getItem(profileStorageKey(newProfile))!==null)throw new Error("A saved setup for this sandbox ID could not be verified. It has not been overwritten.");
+      const match=matches[0];demoProfile=match?.p||newProfile;initialSaveRequested=false;
+      const sources=match?(match.saved.reviewSources??match.saved.sources):[];
+      // A first direct sign-in establishes this local demo identity from the authorized patient.
+      // Only linking a different EHR into an existing profile needs cross-source confirmation.
+      acceptIncoming(incoming,{profileId:demoProfile.id,kind:pending.kind,sources,startedAt:pending.startedAt,directDiscovery:!match});
+      writeDemoSession(demoProfile);
     }
     function initializeDemoProfileSelector(){
       const select=document.getElementById("demo-profile-select");
-      DEMO_PROFILES.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.label;select.append(o);});
+      document.getElementById("demo-sign-in").onclick=()=>{document.getElementById("demo-profile-status").textContent="";showDemoPicker();};
+      document.getElementById("demo-back").onclick=()=>{document.getElementById("demo-provider-picker").hidden=true;document.getElementById("demo-welcome").hidden=false;document.getElementById("demo-profile-status").textContent="";};
+      document.getElementById("demo-discover-smart").onclick=()=>startDiscovery("smart");
+      document.getElementById("demo-discover-epic").onclick=()=>startDiscovery("epic");
+      document.getElementById("demo-discovery-custom").onsubmit=e=>{e.preventDefault();startDiscovery("smart",document.getElementById("demo-discovery-iss").value.trim());};
       document.getElementById("demo-profile-form").onsubmit=e=>{
         e.preventDefault();const profile=profileById(select.value);if(!profile)return;
         try{
-          const saved=readDemoProfileData(profile);
-          sessionStorage.clear();initialSaveRequested=document.getElementById("demo-profile-save").checked;
-          sessionStorage.setItem(PROFILE_SESSION_KEY,JSON.stringify({id:profile.id,save:initialSaveRequested}));
+          const saved=readDemoProfileData(profile);if(!saved)throw new Error("No saved setup was found. Connect a sandbox to start a new schedule.");
+          sessionStorage.clear();initialSaveRequested=false;writeDemoSession(profile);
           demoProfile=profile;document.getElementById("error").hidden=true;
-          openSavedProfile(saved?"Saved synthetic setup opened without EHR authentication.":"");
+          openSavedProfile("Saved synthetic setup opened without EHR authentication.");
         }catch(error){showProfileError(error.message||"Could not open the demo profile on this browser.");}
       };
       document.getElementById("forget-demo-profile").onclick=()=>{
         const profile=profileById(select.value);if(!profile){document.getElementById("demo-profile-status").textContent="Choose a demo patient first.";return;}
         if(!confirm("Forget the saved browser setup for "+profile.label+" only? This removes locally saved medications, dose history and EHR snapshots for this fictional account."))return;
-        try{localStorage.removeItem(profileStorageKey(profile));document.getElementById("demo-profile-status").textContent="Saved setup removed for "+profile.label+". Other demo profiles are unchanged.";}
+        try{localStorage.removeItem(profileStorageKey(profile));refreshSavedProfiles();document.getElementById("demo-profile-status").textContent="Saved setup removed for "+profile.label+". Other demo profiles are unchanged.";}
         catch(_){document.getElementById("demo-profile-status").textContent="Browser storage is unavailable; the setup could not be removed.";}
       };
     }
@@ -713,7 +816,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       if(existing&&(existing.patient.id!==fresh.patient.id||!sameSyntheticPatient(existing.patient,fresh.patient)))throw new Error("This EHR record does not match the account's previously linked fictional patient ID and date of birth. No records were replaced.");
       if(other.some(s=>!sameSyntheticPatient(s.patient,fresh.patient)))throw new Error("The two sandbox records do not have matching names and full dates of birth. No records were linked.");
       if(sourceBoundElsewhere(demoProfile,fresh))throw new Error("This synthetic EHR patient is already linked to another saved demo profile on this browser.");
-      if(!existing&&!confirm("Link "+formatName(fresh.patient)+" (DOB "+fresh.patient.birthDate+", "+sourceTitle(fresh.kind)+" patient ID "+fresh.patient.id+") to demo profile "+demoProfile.label+"? Confirm that you independently checked that these represent the same fictional patient. This is not production identity verification."))throw new Error("You did not confirm the fictional patient link.");
+      if(!existing&&!pending.directDiscovery&&!confirm("Link "+formatName(fresh.patient)+" (DOB "+fresh.patient.birthDate+", "+sourceTitle(fresh.kind)+" patient ID "+fresh.patient.id+") to demo profile "+demoProfile.label+"? Confirm that you independently checked that these represent the same fictional patient. This is not production identity verification."))throw new Error("You did not confirm the fictional patient link.");
       const sources=[...other,fresh];recordReviewSources(sources);clearProfilePending();displayCombined(incoming,sources);
     }
     document.getElementById("connect-smart").onclick=()=>beginConnection("smart");
@@ -746,8 +849,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       initializeDemoProfileSelector();
       try{
         const session=JSON.parse(sessionStorage.getItem(PROFILE_SESSION_KEY)||"null");
-        demoProfile=profileById(session?.id);initialSaveRequested=session?.save===true;
-        if(!demoProfile){showProfileError("");return;}
+        demoProfile=profileById(session?.id,session?.label);initialSaveRequested=session?.save===true;
+        const discovery=readDiscoveryPending();
+        if(discovery){
+          if(!cameBackFromAuth){clearProfilePending();showProfileError("Authorization was not completed. Choose a sandbox or open a saved schedule.");return;}
+          try{
+            if(typeof FHIR==="undefined"||typeof FHIR.oauth2?.ready!=="function")throw new Error("The SMART connection library could not load.");
+            document.getElementById("connection-loading-title").textContent="Opening your fictional patient schedule…";
+            const client=await FHIR.oauth2.ready(),incoming=await loadSummary(client);
+            attachDiscoveredPatient(incoming,discovery);
+          }catch(error){clearProfilePending();demoProfile=null;sessionStorage.removeItem(PROFILE_SESSION_KEY);showProfileError(error.message||"The sandbox connection could not be completed.");}
+          return;
+        }
+        if(!demoProfile){clearProfilePending();showProfileError("");return;}
         const pending=readPendingProfile();
         if(!pending||!cameBackFromAuth){clearProfilePending();openSavedProfile(pending?"Authorization was not completed; saved demo schedule opened.":"");return;}
         try{
@@ -929,7 +1043,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       document.getElementById("source").textContent=data.offline?(activeSources.length?"Saved synthetic medication snapshots · no live EHR connection":"Independent demo profile · no EHR connected"):data.multi?"2 linked synthetic imports · "+sourceTitle(data.kind)+" recently authorized":"Source: "+sourceTitle(data.kind)+" · authorized import";
       const profileNotice=document.getElementById("demo-profile-notice");profileNotice.dataset.offline=String(!!data.offline);
       profileNotice.textContent=data.offline?(activeSources.length?"Saved schedule access · EHR records are snapshots and may be outdated. Reconnect to refresh or share.":"Welcome, "+demoProfile.label+". Add a confirmed medication manually or connect a sandbox to import prescriptions."):"Signed in to synthetic demo profile "+demoProfile.label+". Your schedule can be saved independently of EHR authorization.";
-      const connectionButton=document.createElement("button");connectionButton.type="button";connectionButton.className="secondary-action";connectionButton.textContent=activeSources.length?"Manage EHR connections":"Connect a health record";connectionButton.onclick=()=>document.querySelector('#portal-nav button[aria-label="My Connected Health Records"]')?.click();profileNotice.append(connectionButton);
+      const connectionButton=document.createElement("button");connectionButton.type="button";connectionButton.className="secondary-action";connectionButton.textContent=activeSources.length?"Link / refresh additional EHR":"Connect a health record";connectionButton.onclick=()=>document.querySelector('#portal-nav button[aria-label="My Connected Health Records"]')?.click();profileNotice.append(connectionButton);
       document.getElementById("health-demographics").textContent=[formatName(patient),patient.birthDate?"Date of birth: "+patient.birthDate:"Date of birth not recorded",formatAge(patient.birthDate),"Recorded administrative gender: "+(patient.gender||"not recorded")].join(" · ");
       const failed=Object.keys(data.errors||{}),warned=Object.keys(data.warnings||{});
       document.getElementById("health-source-note").textContent="This view contains returned records only and may be incomplete. Clinical information comes from the current "+sourceTitle(data.kind)+" connection."+(data.multi?" Prescription information includes both synthetic imports.":"")+(failed.length?" Not available: "+healthFailureOverview(data.errors):"")+(warned.length||data.medicationWarning?" Some searches returned warnings; details appear with selected results.":"");
@@ -1143,7 +1257,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const saveNotice=document.createElement("p");saveNotice.setAttribute("role","status");saveNotice.textContent="Not saved. Your changes last for this session only.";savePanel.append(saveNotice);
       const forget=document.createElement("button");forget.type="button";forget.className="secondary-action";forget.textContent="Forget saved setup";savePanel.append(forget);
       let storageEnabled=false,storageBlocked=false,restoringState=false,restoringReportId=null;
-      function eraseSaved(){if(storageKey){try{localStorage.removeItem(storageKey);}catch(e){saveNotice.textContent="Browser storage unavailable; saved data could not be cleared.";return false;}}storageEnabled=false;storageBlocked=false;remember.checked=false;saveNotice.textContent="Saved setup cleared. Current changes are session-only.";return true;}
+      let scheduleSaveToggle=null,scheduleSaveStatus=null;
+      function syncScheduleSave(){
+        if(scheduleSaveToggle){scheduleSaveToggle.checked=remember.checked;scheduleSaveToggle.disabled=remember.disabled;}
+        if(scheduleSaveStatus)scheduleSaveStatus.textContent=saveNotice.textContent;
+      }
+      function eraseSaved(){if(storageKey){try{localStorage.removeItem(storageKey);}catch(e){saveNotice.textContent="Browser storage unavailable; saved data could not be cleared.";remember.checked=storageEnabled;syncScheduleSave();return false;}}storageEnabled=false;storageBlocked=false;remember.checked=false;saveNotice.textContent="Saved setup cleared. Current changes are session-only.";syncScheduleSave();return true;}
       forget.onclick=()=>{if(window.confirm("Forget the locally saved fictional setup? This does not change imported records or the current in-memory setup."))eraseSaved();};
       // Export local patient reports as FHIR statements, never as clinician-issued orders.
       function reportedReview(m){return (m.sourceOrderId?reviews.get(meds.find(x=>x.id===m.sourceOrderId)):reviews.get(m))||"Not reviewed";}
@@ -1327,16 +1446,24 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const sent=new Set();let audio,notificationTimer,entrySource;
       demoReminderState=()=>({enabled:!!(prefs.enabled&&notificationTimer&&entrySource),browser:!!(prefs.browser&&typeof Notification!=="undefined"&&Notification.permission==="granted")});
       disposeDemoManager=()=>{
-        if(notificationTimer)clearInterval(notificationTimer);notificationTimer=null;entrySource=null;
+        if(notificationTimer)clearInterval(notificationTimer);notificationTimer=null;entrySource=null;pendingReminderReview=null;
         if(audio?.close)audio.close().catch(()=>{});
         const banner=document.getElementById("reminder-banner");if(banner){banner.hidden=true;banner.textContent="";}
         const notice=document.getElementById("demo-lock-notice");notice.hidden=true;notice.textContent="";
         demoReminderState=()=>({enabled:false,browser:false});refreshDemoPrivacyStatus();
       };
-      function deliver(message,quiet=false){
+      function deliver(message,quiet=false,occurrence=null){
         const silent=quiet&&prefs.night!=="sound",body=demoPrivacyLocked?demoLockMessage:message;
         if(prefs.browser&&typeof Notification!=="undefined"&&Notification.permission==="granted"){
-          try{new Notification("Medication Manager — demo",{body,silent:true});}catch(e){console.warn("Browser notification unavailable",e);}
+          try{
+            const notification=new Notification("Medication Manager — demo",{body,silent:true});
+            notification.onclick=()=>{
+              notification.close();window.focus();
+              if(!notificationTimer||!dashboard.isConnected)return;
+              const review=()=>{if(!notificationTimer||!dashboard.isConnected)return;selectedDay=occurrence?new Date(occurrence.due):new Date();calendarMode="day";showSchedule(occurrence?.key||null);};
+              if(demoPrivacyLocked){pendingReminderReview=review;document.getElementById("demo-unlock").focus();}else review();
+            };
+          }catch(e){console.warn("Browser notification unavailable",e);}
         }
         if(prefs.sound&&!silent)playTone();
         if(prefs.vibrate&&(!quiet||prefs.night!=="silent")&&navigator.vibrate)navigator.vibrate([200,100,200]);
@@ -1362,7 +1489,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const dueDate=dateKey(new Date(due));
           const withinWakingDay=at=>wakingTimeIsInside(w,at)&&dateKey(new Date(at))===dueDate;
           const triggers=e.kind==="eligible"?[[due,"prn"]]:[[w&&!withinWakingDay(advanceAt)?due:advanceAt,"initial"],...(prefs.repeat?[[due+prefs.repeat*60000,"followup"]]:[])];
-          triggers.forEach(([at,type])=>{if(w&&(!withinWakingDay(at)||!withinWakingDay(now)))return;const key=base+"|"+type;if(now>=at&&now-at<60000&&!sent.has(key)){sent.add(key);deliver(type==="prn"?"Recorded as-needed waiting period ends. Check instructions and complete dose history; only if needed.":type==="followup"?"A scheduled dose is not recorded. Check your actual history; do not take an extra dose.":"A medication reminder is due. Open your calendar to review.",overnight(e.time));}});
+          triggers.forEach(([at,type])=>{if(w&&(!withinWakingDay(at)||!withinWakingDay(now)))return;const key=base+"|"+type;if(now>=at&&now-at<60000&&!sent.has(key)){sent.add(key);deliver(type==="prn"?"Recorded as-needed waiting period ends. Check instructions and complete dose history; only if needed.":type==="followup"?"A scheduled dose is not recorded. Check your actual history; do not take an extra dose.":"A medication reminder is due. Open your calendar to review.",overnight(e.time),{due,key:e.kind==="scheduled"?e.key:null});}});
         });
       }
       function currentConfirmed(){return [...meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&!historical(m)&&reviews.get(m)==="Taking"&&discrepancyReports.get(m)?.status!=="open"&&(!overlapMembers.has(m)||overlapScheduleAllowed(m))),...reported.filter(m=>reviews.get(m)==="Taking"&&!overlapMembers.has(meds.find(order=>order.id===m.sourceOrderId)))];}
@@ -1399,6 +1526,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           button.setAttribute("aria-label",label+" for "+medicationName(m));
         }
         const header=add(dashboard,"div","","calendar-nav");add(header,"h2","My medication calendar");
+        const scheduleSave=add(dashboard,"section","","schedule-save-box");
+        const saveToggleLabel=add(scheduleSave,"label","Save schedule to this browser","choice-inline");
+        scheduleSaveToggle=document.createElement("input");scheduleSaveToggle.type="checkbox";saveToggleLabel.prepend(scheduleSaveToggle);
+        scheduleSaveToggle.onchange=()=>{remember.checked=scheduleSaveToggle.checked;remember.onchange();};
+        add(scheduleSave,"p","Keep your fictional medications, reminders and dose history on this browser. Reopen via Sign in → Open saved schedule. Browser storage is not private clinical storage; never use it for real patient data.");
+        scheduleSaveStatus=add(scheduleSave,"p","");scheduleSaveStatus.setAttribute("role","status");syncScheduleSave();
+        add(scheduleSave,"p","To receive demo alerts, enable reminders in Alert Center and keep this page open (the demo Lock screen can hide the health details). Signing out or closing the app stops reminders.");
         if(scheduleFeedback){const notice=add(dashboard,"p",scheduleFeedback,"calendar-adjustment-notice");notice.setAttribute("role","status");}
         const settings=add(dashboard,"fieldset","","notification-settings");settings.hidden=true;
         btn(header,"🔔 Notifications",()=>{settings.hidden=!settings.hidden;});
@@ -2246,7 +2380,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       }
       portalNav.replaceChildren();portalTop.replaceChildren();
       const collapse=document.createElement("button");collapse.type="button";collapse.className="portal-collapse";collapse.textContent="☰";collapse.setAttribute("aria-label","Toggle navigation");collapse.setAttribute("aria-expanded","true");collapse.onclick=()=>{const shell=portalNav.parentElement;const closed=shell.classList.toggle("nav-collapsed");collapse.setAttribute("aria-expanded",String(!closed));};portalNav.append(collapse);
-      const links=[["schedule","▦","Today's Schedule",()=>finish.click()],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;s.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyBrowser.scrollIntoView({block:"start"});}],["connections","↔","My Connected Health Records",()=>selectWorkspace("connections")],["health","♡","My Health Information – SMART Health Link",()=>selectWorkspace("health")]];
+      const links=[["schedule","▦","Today's Schedule",()=>finish.click()],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;dashboard.querySelector(".schedule-save-box")?.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyBrowser.scrollIntoView({block:"start"});}],["connections","↔","My Connected Health Records",()=>selectWorkspace("connections")],["health","♡","My Health Information – SMART Health Link",()=>selectWorkspace("health")]];
       links.forEach(([key,icon,label,fn])=>{const b=document.createElement("button");b.type="button";b.title=label;b.setAttribute("aria-label",label);const glyph=document.createElement("span");glyph.className="nav-glyph";glyph.textContent=icon;glyph.setAttribute("aria-hidden","true");const t=document.createElement("span");t.className="nav-label";t.textContent=label;b.append(glyph,t);b.onclick=fn;portalNav.append(b);navButtons.set(key,b);});
       const topAdd=document.createElement("button");topAdd.type="button";topAdd.textContent="+ Add Medication";topAdd.onclick=openAdd;portalTop.append(topAdd);selectWorkspace("medications");form.hidden=true;
 
@@ -2678,18 +2812,20 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         try{
           const mapRows=map=>[...map].map(([m,v])=>[m.id,v]);
           if(!validProfileSources(activeSources,demoProfile))throw new Error("Invalid demo snapshot");
-          const data={version:1,profileId:demoProfile.id,sources:activeSources,scope:storageScope,prescriptions:prescriptionFingerprint,updatedAt:Date.now(),routine:{wake:wake.value,bed:bed.value},prefs:{...prefs},reviews:mapRows(reviews),overlapConfirmations:[...overlapConfirmations].filter(overlapScheduleAllowed).map(m=>[m.id,overlapIds(m)]),controls:[...planControls].map(([m,inputs])=>[m.id,inputs.map(i=>i.value)]),reported,archivedReports,discrepancyReports:mapRows(discrepancyReports),doseEvents:[...doseEvents],prnHistory:mapRows(prnHistory),manualHistory:mapRows(manualHistory),weeklyChanges:mapRows(weeklyChanges),intervalChanges:mapRows(intervalChanges)};
+          const data={version:1,profileId:demoProfile.id,profileLabel:demoProfile.label,sources:activeSources,scope:storageScope,prescriptions:prescriptionFingerprint,updatedAt:Date.now(),routine:{wake:wake.value,bed:bed.value},prefs:{...prefs},reviews:mapRows(reviews),overlapConfirmations:[...overlapConfirmations].filter(overlapScheduleAllowed).map(m=>[m.id,overlapIds(m)]),controls:[...planControls].map(([m,inputs])=>[m.id,inputs.map(i=>i.value)]),reported,archivedReports,discrepancyReports:mapRows(discrepancyReports),doseEvents:[...doseEvents],prnHistory:mapRows(prnHistory),manualHistory:mapRows(manualHistory),weeklyChanges:mapRows(weeklyChanges),intervalChanges:mapRows(intervalChanges)};
           localStorage.setItem(storageKey,JSON.stringify(data));remember.checked=true;saveNotice.textContent="Saved for this fictional demo profile on this browser. The calendar can reopen without reconnecting to an EHR.";
         }catch(e){storageEnabled=false;remember.checked=false;saveNotice.textContent="Unable to save on this browser. Current changes remain session-only; check browser storage settings.";}
+        finally{syncScheduleSave();}
       }
       flushDemoState=persistState;
       remember.disabled=!storageKey;
       remember.onchange=()=>{
-        if(remember.checked){
+        try{if(remember.checked){
           if(storageBlocked&&!window.confirm("Replace the previous saved synthetic setup with the currently imported prescriptions and local choices?")){remember.checked=false;return;}
           if(!window.confirm("Save this fictional demo profile, imported medication snapshots and dose history on this browser? Do not enable this for real patient data or on a shared device.")){remember.checked=false;return;}
           storageEnabled=true;storageBlocked=false;persistState();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));
         }else{if(window.confirm("Turn off saving and remove the saved fictional setup from this browser? Current session entries will remain.")){eraseSaved();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));}else remember.checked=true;}
+        }finally{syncScheduleSave();}
       };
       root.onchange=()=>{refreshAllCardStatuses();persistState();};
       root.oninput=e=>{if(e.target===wake||e.target===bed||[...planControls.values()].some(inputs=>inputs.includes(e.target))){refreshAllCardStatuses();persistState();}};
@@ -2780,7 +2916,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       restoreState();
       if(initialSaveRequested&&!storageBlocked&&!restoredDemo&&storageKey){storageEnabled=true;remember.checked=true;}
       initialSaveRequested=false;
-      try{sessionStorage.setItem(PROFILE_SESSION_KEY,JSON.stringify({id:demoProfile.id,save:false}));}catch(_){}
+      try{sessionStorage.setItem(PROFILE_SESSION_KEY,JSON.stringify({id:demoProfile.id,label:demoProfile.label,save:false}));}catch(_){}
       refreshAllCardStatuses();selectedDay=new Date();calendarMode="day";showSchedule();
     }
 

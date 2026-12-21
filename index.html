@@ -1350,12 +1350,16 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         btn(nav,"Manage medications",()=>openMedications());
         btn(nav,"+ Add Medication",openAdd);
         const confirmed=currentConfirmed();
+        // Keep clinical reconciliation and storage details in My Medications.
+        // The calendar needs one actionable notice, not a second medication list.
         const discrepancies=meds.filter(m=>historical(m)&&["Taking","Unsure"].includes(reviews.get(m))||m.status==="active"&&reviews.get(m)==="Not taking");
         const openDiscrepancies=[...discrepancyReports].filter(([,r])=>r.status==="open");
-        if(discrepancies.length||reported.length||openDiscrepancies.length){const panel=add(dashboard,"section","","med-card");add(panel,"h3","Patient-reported medications and discrepancies");openDiscrepancies.forEach(([m,r])=>add(panel,"p",medicationName(m)+" · "+sourceLabel(m)+" — Discrepancy awaiting review (local only): "+r.type+". A separately confirmed schedule is independent.","issue-warning"));discrepancies.forEach(m=>add(panel,"p",medicationName(m)+" · "+sourceLabel(m)+" — EHR: "+m.status+"; patient: "+reviews.get(m)+". Original EHR order remains unchanged; "+(reported.some(x=>x.sourceOrderId===m.id&&reviews.get(x)==="Taking")?"separate patient-reported schedule based on confirmed current instructions.":"no reminders from this prescription record.")));reported.forEach(m=>add(panel,"p",medicationName(m)+" — Patient reported; schedule based on your confirmed instructions."));}
         const paused=meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&(!historical(m)||recordedTreatmentEnded(m))&&(needsAction(m)||discrepancyReports.get(m)?.status==="open"||reviews.get(m)==="Unsure"||!reviews.has(m)||reviews.get(m)==="Taking"&&!plans.has(m)));
-        if(paused.length){const count=new Set(paused.map(m=>duplicateOrder(m)?keyFor(m):m)).size;appendMedicationReviewNotice(count+" medication "+(count===1?"item needs":"items need")+" review or schedule confirmation");}
-        if(storageBlocked)appendMedicationReviewNotice(saveNotice.textContent||"Saved setup requires review");
+        const reviewCount=new Set([...paused,...discrepancies,...openDiscrepancies.map(([m])=>m)].map(m=>duplicateOrder(m)?keyFor(m):m)).size;
+        const noticeParts=[];
+        if(reviewCount)noticeParts.push(reviewCount+" medication"+(reviewCount===1?" needs":"s need")+" review");
+        if(storageBlocked)noticeParts.push("Saved schedule was not fully restored");
+        if(noticeParts.length)appendMedicationReviewNotice(noticeParts.join(". "));
         const now=Date.now();
         function entries(day){
           const date=dateKey(day),out=[];

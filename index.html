@@ -268,9 +268,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 #manager>.additional-medications>summary{color:#554278}
 #manager .other-medication-statuses{margin-top:16px;padding-top:12px;border-top:1px solid #b9d8cd}
 #manager .other-medication-statuses>h3{font-size:1rem;margin:0 0 7px}
-#manager .overlap-panel{border:1px solid #db9791;border-left:4px solid #b6322b;background:#fff8f6;border-radius:12px;padding:14px;margin:12px 0}
-#manager .overlap-panel>h3{margin:0 0 6px;color:#9c241e;overflow-wrap:anywhere}
-#manager .overlap-panel>p{font-size:.88rem;margin:6px 0 12px}
+#manager .overlap-panel{border:1px solid #db9791;border-left:4px solid #b6322b;background:#fff8f6;border-radius:12px;padding:0;margin:12px 0;min-width:0;overflow:hidden}
+#manager .overlap-panel>summary{padding:13px 15px;cursor:pointer;color:#9c241e;overflow-wrap:anywhere;font-size:1rem;line-height:1.5}
+#manager .overlap-panel[open]>summary{background:#fff1ee;border-bottom:1px solid #db9791}
+#manager .overlap-body{padding:14px}
+#manager .overlap-body>p{font-size:.88rem;margin:0 0 12px}
 #manager .overlap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 #manager .overlap-record{border:1px solid #b6322b;border-radius:3px;background:#fff;padding:12px;min-width:0;overflow-wrap:anywhere}
 #manager .overlap-record>h4{margin:0 0 5px;color:#9c241e;font-size:1rem}
@@ -1655,6 +1657,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         ui.schedule.hidden=review!=="Taking"||scheduled;ui.schedule.disabled=!!reason;
         ui.calendar.hidden=!scheduled;
         ui.report.textContent=discrepancyReports.has(order)?"View / update discrepancy":"Report a discrepancy";
+        const states=ui.group.map(overlapReminderState),scheduledCount=states.filter(state=>state.scheduled).length,confirmationNeeded=states.some(state=>state.label==="Confirmation needed");
+        ui.groupStatus.textContent=scheduledCount?scheduledCount+" scheduled":confirmationNeeded?"Confirmation needed":"Not scheduled";
+        ui.groupStatus.className="medication-list-badge "+(scheduledCount?"medication-list-scheduled":"medication-list-unscheduled");
       }
       // Keep active EHR records visible here even if their recorded treatment dates have ended.
       // Historical reminder eligibility remains independent of presentation grouping.
@@ -2553,10 +2558,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       });
       // Compare matching records side-by-side while preserving their original details.
       for(const group of overlapGroups){
-        const panel=document.createElement("section");panel.className="overlap-panel";
-        const h=document.createElement("h3");h.textContent=medicationName(group[0])+" — Possible duplicate / overlap";panel.append(h);
-        const intro=document.createElement("p");intro.textContent="Compare these source records. If only one reflects your current instructions, identify it and confirm its recorded reminder times. Report any discrepancy for provider review. Do not change treatment based on this comparison.";panel.append(intro);
-        const grid=document.createElement("div");grid.className="overlap-grid";panel.append(grid);activeList.prepend(panel);
+        const panel=document.createElement("details");panel.className="overlap-panel";panel.open=false;
+        const heading=document.createElement("summary"),name=document.createElement("span");name.className="medication-list-name";name.textContent=medicationName(group[0]);
+        const badges=document.createElement("span");badges.className="medication-list-badges";
+        const groupStatus=document.createElement("span");groupStatus.className="medication-list-badge medication-list-unscheduled";groupStatus.textContent="Not scheduled";
+        const warning=document.createElement("span");warning.className="medication-list-badge medication-list-reconciliation";warning.textContent="Possible duplicate / overlap";
+        badges.append(groupStatus,warning);
+        const sources=document.createElement("span");sources.className="medication-list-source";sources.textContent=group.length+" source records · "+[...new Set(group.map(sourceLabel))].join(" · ");
+        heading.append(name,badges,sources);panel.append(heading);
+        const body=document.createElement("div");body.className="overlap-body";panel.append(body);
+        const intro=document.createElement("p");intro.textContent="Compare these source records. If only one reflects your current instructions, identify it and confirm its recorded reminder times. Report any discrepancy for provider review. Do not change treatment based on this comparison.";body.append(intro);
+        const grid=document.createElement("div");grid.className="overlap-grid";body.append(grid);activeList.prepend(panel);
         group.slice().sort((a,b)=>Number(historical(a))-Number(historical(b))||String(b.authoredOn||"").localeCompare(String(a.authoredOn||""))).forEach(m=>{
           const record=document.createElement("article");record.className="overlap-record";grid.append(record);
           const line=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;record.append(e);return e;};
@@ -2582,7 +2594,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const schedule=button("Confirm recorded times & add to calendar",()=>confirmOverlapSchedule(m),"overlap-schedule");
           const calendar=button("View my medication calendar",()=>finish.click());
           const report=button("Report a discrepancy",()=>{const card=revealMedicationCard(m);cardStatuses.get(m)?.openDiscrepancy?.();card?.scrollIntoView({block:"start"});},"secondary-action overlap-details-link");
-          overlapUI.set(m,{choices,status,hint,schedule,calendar,report});
+          overlapUI.set(m,{choices,status,hint,schedule,calendar,report,group,groupStatus});
           const fold=medicationSummaryRows.get(m)?.fold;
           if(m.status==="active"&&fold){const name=fold.querySelector(":scope > summary .medication-list-name");if(name)name.textContent="Prescription details";record.append(fold);}
           else button("View prescription details",()=>revealMedicationCard(m)?.scrollIntoView({block:"start"}),"secondary-action overlap-details-link");

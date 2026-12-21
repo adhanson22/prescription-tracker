@@ -3084,11 +3084,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         ].filter((s,i)=>!data.selectedSections||[["problems"],["allergies"],["medications","reportedStatements"],["immunizations"],["results"]][i].some(k=>data.selectedSections.includes(k)))
       };
       if(provenance.length)composition.section.push({title:"Imported prescription source information",text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+originXhtml+'</div>'},entry:provenance.map(item=>({reference:item.fullUrl}))});
-      // The receiving viewer may hide a custom section's narrative. Put the affected
-      // prescription and a concise reason in each section title, without changing the
-      // MedicationRequest name, status, dosage or the original EHR record.
+      // A receiving viewer may collapse the narrative, so keep the affected
+      // prescription, source and severity in the heading. Detailed reasons remain
+      // in the colored narrative and DetectedIssue; never rewrite the source record.
       if(issues.length)composition.section.unshift(...flags.map((flag,i)=>({
-        title:reconciliationSectionHeading(flag,flags),
+        title:reconciliationSectionHeading(flag),
         text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml"><p>Not clinically verified. Original prescription status is unchanged.</p>'+reconciliationXhtml([flag])+'</div>'},
         entry:[{reference:issues[i].fullUrl}]
       })));
@@ -3104,9 +3104,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     }
 
     function shareConcernLabel(flag){return flag.shareSeverity==="possible"?"Possible overlap / discrepancy — review":"Reconciliation needed";}
-    function reconciliationSectionHeading(flag,all){
-      const short=flag.shortReasons?.length?flag.shortReasons.join("; "):flag.reasons.join(" ");
-      return shareConcernLabel(flag)+" — "+flag.name+" · "+flag.source+" · Written: "+flag.authoredOn+" · "+short+(flag.patientStatus&&flag.patientStatus!=="Not reviewed"?" · Patient: "+flag.patientStatus:"");
+    function reconciliationSectionHeading(flag){
+      const source=String(flag.source||"Imported record").replace(/ sandbox$/i,"");
+      const label=flag.shareSeverity==="possible"?"Possible overlap / discrepancy":"Reconciliation needed";
+      return label+" — "+source+" · "+flag.name;
     }
     function reconciliationContext(flag){return "Source: "+flag.source+" · Written: "+flag.authoredOn+" · EHR status: "+flag.recordedStatus+" · Patient-reported status: "+flag.patientStatus+". "+flag.reasons.join(" ")+(flag.shareSeverity==="possible"?" Possible concern; review with your clinician or pharmacist.":" Reconciliation concern; not independently verified.")+" Original EHR record unchanged.";}
     function reconciliationDetail(flag){return shareConcernLabel(flag)+": "+flag.name+" · "+reconciliationContext(flag);}

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My Medication Manager | Sandbox demo</title>
+  <title>My Medication Manager | V3 synthetic demo</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
@@ -360,6 +360,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     .demo-lock-notice{padding:12px 14px;background:#fff4e5;border:1px solid #d19b59;border-radius:9px;color:#713b0c;font-weight:650}
     .demo-lock-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px}
     #demo-lock-limit{font-size:.84rem;color:var(--muted);margin:16px 0 0;line-height:1.5}
+      .demo-login-form{display:grid;gap:13px;max-width:440px;margin:24px 0}
+    .demo-login-form label:not(.choice-inline){display:grid;gap:5px;font-weight:650}
+    .demo-login-form select,.demo-login-form input:not([type=checkbox]){width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #b9cbc5;border-radius:8px;background:#fff;color:#193c35}
+    .demo-login-note,.demo-profile-notice{padding:12px 14px;margin:0 0 14px;background:#f1f7f4;border:1px solid #bed5cc;border-radius:9px;color:#244f44;line-height:1.45}
+    .demo-profile-notice[data-offline="true"]{background:#fff4e5;border-color:#d19b59;color:#713b0c}
+    .demo-profile-notice button{margin:8px 0 0 8px}
+    .demo-login-actions{display:flex;gap:10px;flex-wrap:wrap}
   </style>
 </head>
 <body>
@@ -376,20 +383,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     </section>
     <noscript><p class="error">Enable JavaScript to connect to the sandbox.</p></noscript>
     <section id="signed-out" hidden>
-      <h2>Connect your health record</h2>
-      <p class="intro">Review imported prescriptions, reconcile your medication list, organize confirmed reminders and choose health information to share. Use synthetic sandbox patients only.</p>
-      <div class="connect-grid">
-        <article class="connect-card"><h3>SMART Health IT</h3><p>Connect a sample patient to explore prescriptions, clinical information and health summary sharing.</p><a class="connect-link" href="./launch.html">Connect SMART Health IT sandbox</a></article>
-        <article class="connect-card"><h3>Epic MyChart</h3><p>Connect a synthetic Epic test patient to view authorized prescriptions and health information.</p><a class="connect-link secondary" href="./launch.html?source=epic">Connect Epic MyChart sandbox</a></article>
-      </div>
-      <details class="custom-connection">
-        <summary>Connect custom SMART sandbox patient</summary>
-        <form action="./launch.html" method="get">
-          <label for="custom-iss">SMART Launcher FHIR Base URL<input id="custom-iss" name="iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL"></label>
-          <button type="submit">Connect</button>
-        </form>
-        <small>Choose a synthetic patient in the SMART Launcher using Patient Standalone Launch and R4, then paste its Server's FHIR Base URL.</small>
-      </details>
+      <h2>Welcome to My Medication Manager</h2>
+      <p class="intro">Choose a fictional patient to open an independent demo medication schedule. Connect a sandbox to import or refresh records when needed.</p>
+      <p class="demo-login-note"><strong>V3 · Synthetic demo access only.</strong> This is a simulated account selector, not secure authentication. Never enter real patient information or passwords.</p>
+      <form id="demo-profile-form" class="demo-login-form">
+        <label for="demo-profile-select">Demo patient<select id="demo-profile-select" required><option value="">Select a fictional patient…</option></select></label>
+        <label for="demo-profile-code">Demo access code<input id="demo-profile-code" type="text" value="demo" readonly><small>Pre-filled sample code; it is not a secret or a password.</small></label>
+        <label class="choice-inline"><input type="checkbox" id="demo-profile-save"> Save a new fictional setup on this browser (including imported medication snapshots and dose history).</label>
+        <p class="muted">Previously saved demo setups open automatically on this browser. Saving is optional and is not private clinical storage.</p>
+        <div class="demo-login-actions"><button type="submit">Open demo schedule</button><button type="button" class="secondary-action" id="forget-demo-profile">Forget selected demo setup</button></div>
+        <p id="demo-profile-status" role="status"></p>
+      </form>
       <p class="utility-link"><a href="./health.html">Health check</a></p>
     </section>
 
@@ -417,9 +421,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       </header>
 
       <p id="reminder-banner" class="reminder-banner" role="status" hidden></p>
+      <div id="demo-profile-notice" class="demo-profile-notice" role="status"></div>
       <details id="connections-details">
         <summary>My Connected Health Records</summary>
-        <p>Import and reconcile medication records from the SMART Health IT and Epic sandboxes for the same fictional patient. The earlier imports are temporary snapshots, not simultaneous live connections.</p>
+        <p>Import and reconcile medication records from the SMART Health IT and Epic sandboxes for the same fictional patient. Saved medication snapshots are not live EHR connections.</p>
         <div id="connections-list"></div>
         <p id="connections-notice" role="status"></p>
         <div class="connection-actions"><button id="connect-smart" type="button" class="secondary-action">Connect / refresh SMART Health IT</button><button id="connect-epic" type="button" class="secondary-action">Connect / refresh Epic MyChart</button></div>
@@ -428,7 +433,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           <input id="linked-custom-iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL">
           <button type="submit">Connect custom SMART patient</button>
         </form>
-        <small>Connect all sources before confirming reminders. Another authorization or removal of a source resets session-only local choices. Opt-in saved setups restore only for the same fictional source set and unchanged prescriptions. Synthetic imports are kept only in this tab for up to one hour.</small>
+        <small>Connect all sources before confirming reminders. Another authorization or removal of a source may reset unsaved session-only local choices. Opt-in saved setups restore only for the same fictional source set and unchanged prescriptions. Synthetic imports are kept only in this tab for up to one hour.</small>
       </details>
       <section id="med-workspace" aria-labelledby="manager-heading"><div class="workspace-intro"><h2 id="manager-heading">My medications and reminders</h2><p id="manager-intro-copy">Review the original prescription instructions. Confirm a schedule only if it matches your clinician’s instructions. Reminders are simulated while this page is open.</p></div><p id="med-status" role="status"></p><p id="setup-status" role="status"></p><div id="manager"></div><button id="finish-setup" type="button">Finish setup and view my schedule</button></section><details id="health-details"><summary>My Health Information</summary><div id="health-demographics"></div><p id="health-source-note"></p><div id="health-picker"></div><div hidden><h2>Health conditions</h2>
       <ul id="problems"></ul>
@@ -534,16 +539,29 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       for(const [id,m] of fresh)if(!old.has(id))added.push(m);
       return {unchanged,changed,removed,added};
     }
-    function demoStorageScope(){
-      if(!activeSources.length||!activeSources.every(src=>["smart","epic"].includes(src.kind)&&typeof src.patient?.id==="string"))return null;
-      return JSON.stringify(activeSources.map(src=>[src.kind,src.patient.id,identityName(src.patient),src.patient.birthDate||""]).sort((a,b)=>a[0].localeCompare(b[0])));
+    // Synthetic demo accounts only. Profile storage is intentionally separate from V2.
+    const DEMO_PROFILES=[
+      ["bret-abdul-hayes","Bret Abdul Hayes"],["abdul-koepp","Mr. Abdul Koepp"],["mr-bret-abdul-hayes","Mr. Bret Abdul Hayes"],
+      ["adalberto-hartmann","Mr. Adalberto Hartmann"],["adan-portillo","Mr. Adán Portillo"],["adan-pulido","Mr. Adán Pulido"],
+      ["addie-tremblay","Mrs. Addie Tremblay"],["adolfo-marquardt","Mr. Adolfo Marquardt"],["adolph-smith","Mr. Adolph Smith"],
+      ["agustin-fonseca","Mr. Agustín Fonseca"],["camila","Camila Maria Lopez"],["zoey","Zoey Phyllis HL7-Demo"]
+    ].map(([id,label])=>({id,label}));
+    const profileById=id=>DEMO_PROFILES.find(p=>p.id===id)||null;
+    const PROFILE_SESSION_KEY="med-manager-v3-profile-1",PROFILE_PENDING_KEY="med-manager-v3-pending-1";
+    const profileStorageKey=p=>"med-manager-v3-demo-setup-1:"+p.id;
+    const profileScope=p=>"demo-profile:"+p.id;
+    let demoProfile=null,initialSaveRequested=false;
+    let activeSources=[],currentImport=null,sourceMetadata=new WeakMap(),linkedExpiryTimer;
+    const LINKED_MAX_MS=60*60*1000;
+    const sourceTitle=kind=>kind==="epic"?"Epic MyChart sandbox":kind==="smart"?"SMART Health IT sandbox":"No currently authorized EHR";
+    function demoStorageScope(){return demoProfile?profileScope(demoProfile):null;}
+    // A new, removed or changed matching record may change the overlap decision even when
+    // this selected order itself is unchanged. Preserve history but pause the affected choice.
+    function changedMedicationKeys(previousJSON,comparison){
+      const changedIds=new Set(comparison.changed.map(m=>m.id));
+      const oldChanged=JSON.parse(previousJSON).filter(m=>changedIds.has(m.id));
+      return new Set([...oldChanged,...comparison.changed,...comparison.removed,...comparison.added].flatMap(medicationMatchKeys));
     }
-
-    // Each source authorizes through the existing SMART flow. Only synthetic snapshot data
-    // (not tokens) is carried across redirects; the current SDK session remains source-specific.
-    const LINKED_KEY="med-manager-v2-linked-sandbox-v1", LINKED_MAX_MS=60*60*1000;
-    let activeSources=[],currentImport=null,sourceMetadata=new WeakMap(),recoveryState=null,linkedExpiryTimer;
-    const sourceTitle=kind=>kind==="epic"?"Epic MyChart sandbox":"SMART Health IT sandbox";
     function sandboxKind(base){
       if(typeof base!=="string")return null;
       if(/^https:\/\/fhir\.epic\.com\/interconnect-fhir-oauth\/api\/FHIR\/R4\/?$/i.test(base))return "epic";
@@ -565,23 +583,83 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       return {kind:data.kind,base:data.base,patient:{resourceType:"Patient",id:p.id,name:p.name||[],birthDate:p.birthDate,gender:p.gender},
         medications:data.medications,medicationWarning:!!data.warnings?.MedicationRequest,importedAt:data.importedAt};
     }
-    function validSnapshot(x){
-      return x&&sandboxKind(x.base)===x.kind&&typeof x.patient?.id==="string"&&Array.isArray(x.medications)&&Number.isFinite(x.importedAt)&&Date.now()-x.importedAt>=0&&Date.now()-x.importedAt<LINKED_MAX_MS;
+    function demoName(value){return normalized(value).replace(/^(?:(?:mr|mrs|ms|miss|dr)\.?\s+)+/i,"");}
+    function profileNameMatches(profile,patient){
+      if(!profile||!patient)return false;
+      const expected=demoName(profile.label),names=Array.isArray(patient.name)?patient.name:[];
+      return names.some(n=>[n.text,[...(Array.isArray(n.given)?n.given:[]),n.family||""].join(" ")].some(v=>demoName(v)===expected))||demoName(formatName(patient))===expected;
     }
-    function clearLinked(){try{sessionStorage.removeItem(LINKED_KEY);}catch(_){}}
-    function readLinked(){
+    // Retain actual snapshot dates; an offline schedule is not equivalent to live authorization.
+    function validProfileSnapshot(x,profile){
+      return !!(x&&sandboxKind(x.base)===x.kind&&x.patient?.resourceType==="Patient"&&typeof x.patient.id==="string"&&x.patient.id&&profileNameMatches(profile,x.patient)&&/^\d{4}-\d{2}-\d{2}$/.test(x.patient.birthDate||"")&&Array.isArray(x.medications)&&x.medications.every(m=>m?.resourceType==="MedicationRequest"&&typeof m.id==="string"&&m.id&&medicationSubjectMatches(m,x.patient.id,x.base))&&new Set(x.medications.map(m=>m.id)).size===x.medications.length&&Number.isFinite(x.importedAt)&&x.importedAt>0&&x.importedAt<=Date.now());
+    }
+    function validProfileSources(sources,profile){
+      return Array.isArray(sources)&&sources.length<=2&&sources.every(x=>validProfileSnapshot(x,profile))&&new Set(sources.map(x=>x.kind)).size===sources.length&&(sources.length<2||sameSyntheticPatient(sources[0].patient,sources[1].patient));
+    }
+    function validSnapshot(x){return !!(demoProfile&&validProfileSnapshot(x,demoProfile)&&Date.now()-x.importedAt<LINKED_MAX_MS);}
+    function readDemoProfileData(profile){
+      const raw=localStorage.getItem(profileStorageKey(profile));if(!raw)return null;
+      const saved=JSON.parse(raw);
+      if(!saved||saved.version!==1||saved.profileId!==profile.id||saved.scope!==profileScope(profile)||!validProfileSources(saved.sources,profile)||(saved.reviewSources!==undefined&&!validProfileSources(saved.reviewSources,profile)))throw new Error("Saved demo setup could not be matched to this profile. It has not been overwritten. Use Forget selected demo setup only if you want to remove it.");
+      return saved;
+    }
+    // Preserve the exact prior setup, but persist the newly observed source set before rendering.
+    // Reopening must compare against this pending review snapshot rather than reactivating old orders.
+    function recordReviewSources(sources){
+      if(!validProfileSources(sources,demoProfile))throw new Error("Could not verify updated fictional snapshots.");
+      const saved=readDemoProfileData(demoProfile);
+      if(saved)localStorage.setItem(profileStorageKey(demoProfile),JSON.stringify({...saved,reviewSources:sources}));
+    }
+    function sourceBoundElsewhere(profile,source){
+      for(const other of DEMO_PROFILES){
+        if(other.id===profile.id)continue;
+        let saved;try{saved=readDemoProfileData(other);}catch(_){continue;}
+        if(saved&&[...saved.sources,...(saved.reviewSources||[])].some(s=>s.kind===source.kind&&s.patient.id===source.patient.id))return true;
+      }
+      return false;
+    }
+    function readPendingProfile(){
       try{
-        const st=JSON.parse(sessionStorage.getItem(LINKED_KEY)||"null");
-        if(!st||!Array.isArray(st.sources)||!st.sources.length||st.sources.length>2||!st.sources.every(validSnapshot)||new Set(st.sources.map(x=>x.kind)).size!==st.sources.length||
-          !Number.isFinite(st.savedAt)||Date.now()-st.savedAt<0||Date.now()-st.savedAt>=LINKED_MAX_MS||
-          !st.sources.some(x=>x.kind===st.activeKind)||st.sources.length>1&&!sameSyntheticPatient(st.sources[0].patient,st.sources[1].patient)||
-          st.pending&&!(["smart","epic"].includes(st.targetKind))){clearLinked();return null;}
-        return st;
-      }catch(_){clearLinked();return null;}
+        const p=JSON.parse(sessionStorage.getItem(PROFILE_PENDING_KEY)||"null");
+        return p&&demoProfile&&p.profileId===demoProfile.id&&["smart","epic"].includes(p.kind)&&Number.isFinite(p.startedAt)&&p.startedAt<=Date.now()&&Date.now()-p.startedAt<LINKED_MAX_MS&&validProfileSources(p.sources,demoProfile)?p:null;
+      }catch(_){return null;}
     }
-    function writeLinked(sources,activeKind,pending=false,targetKind=null){
-      if(!sources.every(validSnapshot))throw new Error("An earlier synthetic import has expired. Sign out and reconnect both sources.");
-      sessionStorage.setItem(LINKED_KEY,JSON.stringify({sources,activeKind,pending,targetKind,savedAt:Date.now()}));
+    function clearProfilePending(){try{sessionStorage.removeItem(PROFILE_PENDING_KEY);}catch(_){}}
+    function makeOfflineSummary(sources){
+      const patient=sources.length?sources[sources.length-1].patient:{resourceType:"Patient",id:"demo-"+demoProfile.id,name:[{text:demoProfile.label}]};
+      return {profileOnly:!sources.length,offline:true,patient,medications:[],problems:[],allergies:[],immunizations:[],results:[],kind:null,base:null,errors:{Condition:"HTTP 401: Reconnect the sandbox.",AllergyIntolerance:"HTTP 401: Reconnect the sandbox.",Immunization:"HTTP 401: Reconnect the sandbox.",Observation:"HTTP 401: Reconnect the sandbox."},warnings:{},importedAt:0};
+    }
+    function openSavedProfile(message="",fallbackSources=[]){
+      const saved=readDemoProfileData(demoProfile),sources=saved?.reviewSources??saved?.sources??fallbackSources;
+      if(!validProfileSources(sources,demoProfile))throw new Error("Saved demo imports could not be verified.");
+      displayCombined(makeOfflineSummary(sources),sources);
+      if(message)document.getElementById("demo-profile-notice").append(document.createTextNode(" "+message));
+      document.getElementById("connection-loading").hidden=true;
+    }
+    function showProfileError(message){
+      document.getElementById("connection-loading").hidden=true;document.getElementById("connection-problem").hidden=true;
+      document.getElementById("record").hidden=true;document.getElementById("signed-out").hidden=false;
+      document.getElementById("demo-profile-status").textContent=message;
+    }
+    function initializeDemoProfileSelector(){
+      const select=document.getElementById("demo-profile-select");
+      DEMO_PROFILES.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.label;select.append(o);});
+      document.getElementById("demo-profile-form").onsubmit=e=>{
+        e.preventDefault();const profile=profileById(select.value);if(!profile)return;
+        try{
+          const saved=readDemoProfileData(profile);
+          sessionStorage.clear();initialSaveRequested=document.getElementById("demo-profile-save").checked;
+          sessionStorage.setItem(PROFILE_SESSION_KEY,JSON.stringify({id:profile.id,save:initialSaveRequested}));
+          demoProfile=profile;document.getElementById("error").hidden=true;
+          openSavedProfile(saved?"Saved synthetic setup opened without EHR authentication.":"");
+        }catch(error){showProfileError(error.message||"Could not open the demo profile on this browser.");}
+      };
+      document.getElementById("forget-demo-profile").onclick=()=>{
+        const profile=profileById(select.value);if(!profile){document.getElementById("demo-profile-status").textContent="Choose a demo patient first.";return;}
+        if(!confirm("Forget the saved browser setup for "+profile.label+" only? This removes locally saved medications, dose history and EHR snapshots for this fictional account."))return;
+        try{localStorage.removeItem(profileStorageKey(profile));document.getElementById("demo-profile-status").textContent="Saved setup removed for "+profile.label+". Other demo profiles are unchanged.";}
+        catch(_){document.getElementById("demo-profile-status").textContent="Browser storage is unavailable; the setup could not be removed.";}
+      };
     }
     function connectionUrl(kind,base){
       if(kind==="epic")return "./launch.html?source=epic";
@@ -590,127 +668,100 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     }
     function beginConnection(kind,base){
       try{
+        if(!demoProfile)throw new Error("Open a demo profile before connecting an EHR.");
         const url=connectionUrl(kind,base);
-        if(!confirm("Connect another synthetic health record? Only imported records are carried across sign-in. Session-only changes reset; an opted-in setup can be restored only for the exact saved fictional source set and unchanged prescriptions. Do not use real patient information."))return;
-        flushDemoState();writeLinked(activeSources,currentImport.kind,true,kind);
+        if(!confirm("Authorize "+sourceTitle(kind)+" for "+demoProfile.label+"? Select the corresponding fictional patient in that sandbox. Saved schedules are preserved where prescriptions are unchanged; unsaved session-only entries may reset. Never enter real patient information."))return;
+        flushDemoState();
+        if(!validProfileSources(activeSources,demoProfile))throw new Error("Current fictional source snapshots could not be verified.");
+        sessionStorage.setItem(PROFILE_PENDING_KEY,JSON.stringify({profileId:demoProfile.id,kind,sources:activeSources,startedAt:Date.now()}));
         location.href=url;
       }catch(error){document.getElementById("connections-notice").textContent=error.message||String(error);}
     }
     function sourceOf(m){return sourceMetadata.get(m)||null;}
     function sourceLabel(m){return m.patientReported?(m.reportedSourceLabel?"Patient reported · linked to "+m.reportedSourceLabel:"Patient reported"):sourceOf(m)?.label||"Imported FHIR order";}
     function displayCombined(incoming,sources){
-      currentImport=incoming;activeSources=sources;
-      sourceMetadata=new WeakMap();
+      if(!demoProfile||!validProfileSources(sources,demoProfile))throw new Error("Could not verify the fictional profile's medication snapshots.");
+      currentImport=incoming;activeSources=sources;sourceMetadata=new WeakMap();
       const multi=sources.length>1;
-      // Namespaced local IDs prevent different servers' logical IDs from colliding.
-      // Original resources are preserved in the source snapshots; never submit view copies as FHIR.
-      const medications=sources.flatMap(src=>src.medications.map((original,index)=>{
-        const view=multi?{...original,id:src.kind+"-"+encodeURIComponent(original.id||String(index))}:original;
-        sourceMetadata.set(view,{kind:src.kind,label:sourceTitle(src.kind),recordId:original.id||"Not recorded",base:src.base,importedAt:src.importedAt});
-        return view;
+      // Stable source-qualified IDs even for a single source. Adding a second source does not rename existing prescriptions.
+      const medications=sources.flatMap(src=>src.medications.map(original=>{
+        const view={...original,id:src.kind+"-"+encodeURIComponent(original.id)};
+        sourceMetadata.set(view,{kind:src.kind,label:sourceTitle(src.kind),recordId:original.id,base:src.base,importedAt:src.importedAt});return view;
       }));
       summary={...incoming,medications,multi,medicationWarning:sources.some(src=>src.medicationWarning)};
       if(linkedExpiryTimer)clearTimeout(linkedExpiryTimer);
       showSummary(summary);
-      if(multi){
-        const deadline=Math.min(...sources.map(src=>src.importedAt+LINKED_MAX_MS));
-        linkedExpiryTimer=setTimeout(()=>{
-          clearLinked();
-          displayCombined(currentImport,[snapshot(currentImport)]);
-          document.getElementById("connections-notice").textContent="Earlier synthetic import expired. Reconnect both sources and review your schedules.";
-        },Math.max(0,deadline-Date.now()));
+      // Expiry blocks QR sharing and fresh-connection claims, not independent local scheduling.
+      if(!incoming.offline){
+        const expires=Math.min(...sources.map(src=>src.importedAt+LINKED_MAX_MS));
+        const expire=()=>{
+          document.getElementById("share").disabled=true;
+          document.getElementById("share-status").textContent="An earlier authorized import is no longer fresh enough for sharing. Reconnect the source(s) before creating a new SMART Health Link.";
+          document.getElementById("connections-notice").textContent="An import is older than the live-sharing window. Saved schedules remain available; reconnect to refresh records.";
+          document.getElementById("source").textContent="Previously authorized medication snapshots · reconnect to refresh";
+          renderConnections();
+        };
+        if(expires<=Date.now())expire();else linkedExpiryTimer=setTimeout(expire,expires-Date.now());
       }
     }
-    function blockLink(message,st){
-      recoveryState=st;
-      document.getElementById("connection-loading").hidden=true;
-      document.getElementById("record").hidden=true;
-      document.getElementById("signed-out").hidden=true;
-      document.getElementById("connection-problem").hidden=false;
-      document.getElementById("connection-problem-message").textContent=message+" No new prescriptions were combined.";
-    }
-    function acceptIncoming(incoming){
-      const st=readLinked(),fresh=snapshot(incoming);
-      if(st&&st.pending){
-        if(st.targetKind!==fresh.kind){blockLink("The returned sandbox did not match the connection you requested.",st);return;}
-        const existing=st.sources.find(s=>s.kind===fresh.kind);
-        if(existing&&existing.patient.id!==fresh.patient.id){blockLink("This is a different patient on the same sandbox. Reconnect the original fictional patient.",st);return;}
-        const other=st.sources.filter(s=>s.kind!==fresh.kind);
-        if(other.some(src=>!sameSyntheticPatient(src.patient,fresh.patient))){
-          blockLink("The imported fictional records do not have matching names and full birth dates. Linkage is blocked.",st);return;
-        }
-        if(other.length&&!existing&&!confirm("The two sandbox records have matching names and full dates of birth. Confirm you have independently checked or created both records to represent the same fictional patient. This is NOT production identity verification. Link these synthetic records?")){
-          blockLink("You did not confirm that the fictional records represent the same person.",st);return;
-        }
-        const sources=[...other,fresh];
-        try{if(sources.length>1)writeLinked(sources,fresh.kind);else clearLinked();}catch(error){blockLink("Could not retain the synthetic imports safely. "+(error.message||String(error)),st);return;}
-        displayCombined(incoming,sources);return;
-      }
-      // Refresh resumes a previously confirmed link only for the same authorized source/patient.
-      if(st&&!cameBackFromAuth&&st.activeKind===fresh.kind&&st.sources.some(x=>x.kind===fresh.kind&&x.patient.id===fresh.patient.id)){
-        const other=st.sources.filter(x=>x.kind!==fresh.kind);
-        if(other.every(x=>sameSyntheticPatient(x.patient,fresh.patient))){
-          const sources=[...other,fresh];
-          try{if(sources.length>1)writeLinked(sources,fresh.kind);else clearLinked();}catch(error){clearLinked();displayCombined(incoming,[fresh]);return;}
-          displayCombined(incoming,sources);return;
-        }
-      }
-      clearLinked();displayCombined(incoming,[fresh]);
+    function acceptIncoming(incoming,pending){
+      if(!pending||pending.profileId!==demoProfile?.id||pending.kind!==incoming.kind)throw new Error("The returned authorization does not match the selected demo account and requested EHR.");
+      const fresh=snapshot(incoming);
+      if(!validProfileSnapshot(fresh,demoProfile))throw new Error("The sandbox returned a different fictional patient, incomplete identity, or unverifiable prescription records. The import was not attached.");
+      const previous=pending.sources,saved=readDemoProfileData(demoProfile);
+      const existing=previous.find(s=>s.kind===fresh.kind)||saved?.sources.find(s=>s.kind===fresh.kind),other=previous.filter(s=>s.kind!==fresh.kind);
+      if(existing&&(existing.patient.id!==fresh.patient.id||!sameSyntheticPatient(existing.patient,fresh.patient)))throw new Error("This EHR record does not match the account's previously linked fictional patient ID and date of birth. No records were replaced.");
+      if(other.some(s=>!sameSyntheticPatient(s.patient,fresh.patient)))throw new Error("The two sandbox records do not have matching names and full dates of birth. No records were linked.");
+      if(sourceBoundElsewhere(demoProfile,fresh))throw new Error("This synthetic EHR patient is already linked to another saved demo profile on this browser.");
+      if(!existing&&!confirm("Link "+formatName(fresh.patient)+" (DOB "+fresh.patient.birthDate+", "+sourceTitle(fresh.kind)+" patient ID "+fresh.patient.id+") to demo profile "+demoProfile.label+"? Confirm that you independently checked that these represent the same fictional patient. This is not production identity verification."))throw new Error("You did not confirm the fictional patient link.");
+      const sources=[...other,fresh];recordReviewSources(sources);clearProfilePending();displayCombined(incoming,sources);
     }
     document.getElementById("connect-smart").onclick=()=>beginConnection("smart");
     document.getElementById("connect-epic").onclick=()=>beginConnection("epic");
     document.getElementById("connect-custom-form").onsubmit=e=>{e.preventDefault();beginConnection("smart",document.getElementById("linked-custom-iss").value.trim());};
     document.getElementById("start-fresh").onclick=()=>{sessionStorage.clear();location.href="./";};
-    document.getElementById("recover-source").onclick=()=>{
-      const st=recoveryState,prev=st?.sources.find(x=>x.kind===st.activeKind);
-      if(!prev){sessionStorage.clear();location.href="./";return;}
-      try{writeLinked(st.sources,st.activeKind,true,prev.kind);location.href=connectionUrl(prev.kind,prev.base);}
-      catch(e){document.getElementById("connection-problem-message").textContent=e.message||String(e);}
-    };
+    document.getElementById("recover-source").onclick=()=>{if(demoProfile)openSavedProfile("No new records were linked.");else{sessionStorage.clear();location.href="./";}};
     function renderConnections(){
       const list=document.getElementById("connections-list");list.replaceChildren();
+      if(!activeSources.length){const p=document.createElement("p");p.textContent="No EHR records connected yet. Connect either sandbox when you are ready.";list.append(p);}
       for(const src of activeSources){
         const card=document.createElement("article");card.className="connection-card";
         const info=document.createElement("div"),title=document.createElement("strong"),detail=document.createElement("p"),stamp=document.createElement("p");
-        title.textContent=sourceTitle(src.kind);detail.textContent=src.medications.length+" imported prescription record(s) · "+(src.kind===currentImport.kind?"Current authorized connection":"Previously authorized snapshot");
-        stamp.textContent="Imported "+new Date(src.importedAt).toLocaleString();info.append(title,detail,stamp);card.append(info);
-        if(src.kind!==currentImport.kind){
-          const remove=document.createElement("button");remove.type="button";remove.className="secondary-action";remove.textContent="Remove import";
-          remove.onclick=()=>{if(!confirm("Remove this synthetic import and reset local review choices and administration history?"))return;clearLinked();displayCombined(currentImport,[snapshot(currentImport)]);};
-          card.append(remove);
-        }
+        const current=!currentImport.offline&&src.kind===currentImport.kind, fresh=current&&validSnapshot(src);
+        title.textContent=sourceTitle(src.kind);
+        detail.textContent=src.medications.length+" imported prescription record(s) · "+(fresh?"Recently authorized import":"Saved snapshot — reconnect to refresh");
+        stamp.textContent="Last successful import: "+new Date(src.importedAt).toLocaleString();info.append(title,detail,stamp);card.append(info);
+        const refresh=document.createElement("button");refresh.type="button";refresh.className="secondary-action";refresh.textContent="Refresh this source";refresh.onclick=()=>beginConnection(src.kind,src.base);card.append(refresh);
+        const remove=document.createElement("button");remove.type="button";remove.className="secondary-action";remove.textContent="Remove import";
+        remove.onclick=()=>{
+          if(!confirm("Remove this fictional source from the current view? Its affected schedules will be held for review. An earlier saved setup is preserved until you explicitly replace it."))return;
+          try{flushDemoState();const remaining=activeSources.filter(x=>x!==src),data=current||currentImport.offline?makeOfflineSummary(remaining):currentImport;recordReviewSources(remaining);displayCombined(data,remaining);}catch(error){document.getElementById("connections-notice").textContent=error.message||"Could not retain the review state.";}
+        };card.append(remove);
         list.append(card);
       }
-      document.getElementById("connections-notice").textContent=activeSources.length>1?"Two separately authorized synthetic imports linked with patient confirmation. Review potential overlaps before enabling reminders.":"Connect a second sandbox to consolidate prescriptions for the same fictional patient.";
+      document.getElementById("connections-notice").textContent=currentImport.offline?"No current EHR session is required for the saved demo schedule. Reconnect a source to refresh the imported records.":activeSources.some(src=>!validSnapshot(src))?"One or more imports are older than the sharing window. Reconnect to refresh.":activeSources.length>1?"Two separately authorized synthetic imports linked with patient confirmation. Review potential overlaps before enabling reminders.":"Connect a second sandbox to consolidate prescriptions for the same fictional patient.";
     }
-    // Keep the connection chooser hidden until SMART session discovery has settled.
-    // Complete the existing SMART OAuth authorization and retrieve the authorized patient context.
+    // Do not call SMART ready() on normal demo sign-in. Only an explicit EHR authorization uses OAuth.
     async function initializeConnection(){
-      let authorized=false,sdkUnavailable=false;
-      if(cameBackFromAuth)document.getElementById("connection-loading-title").textContent="Completing your connection…";
+      initializeDemoProfileSelector();
       try{
-        if(typeof FHIR==="undefined"||typeof FHIR.oauth2?.ready!=="function"){
-          sdkUnavailable=true;throw new Error("The SMART connection library could not load. Refresh the page and try again.");
+        const session=JSON.parse(sessionStorage.getItem(PROFILE_SESSION_KEY)||"null");
+        demoProfile=profileById(session?.id);initialSaveRequested=session?.save===true;
+        if(!demoProfile){showProfileError("");return;}
+        const pending=readPendingProfile();
+        if(!pending||!cameBackFromAuth){clearProfilePending();openSavedProfile(pending?"Authorization was not completed; saved demo schedule opened.":"");return;}
+        try{
+          if(typeof FHIR==="undefined"||typeof FHIR.oauth2?.ready!=="function")throw new Error("The SMART connection library could not load.");
+          document.getElementById("connection-loading-title").textContent="Completing your sandbox connection…";
+          const client=await FHIR.oauth2.ready(),incoming=await loadSummary(client);
+          acceptIncoming(incoming,pending);
+        }catch(error){
+          clearProfilePending();openSavedProfile("EHR connection not updated: "+(error.message||"The sandbox connection could not be completed.")+" Previous saved setup retained.",pending.sources);
         }
-        const client=await FHIR.oauth2.ready();
-        authorized=true;
-        document.getElementById("connection-loading-title").textContent="Loading your health information…";
-        document.getElementById("connection-loading-message").textContent="Retrieving your authorized sandbox records.";
-        const incoming=await loadSummary(client);
-        acceptIncoming(incoming);
-      }catch(error){
-        const st=readLinked();
-        if(st?.pending)blockLink("The new source could not be imported. "+(error.message||String(error)),st);
-        else{
-          document.getElementById("connection-loading").hidden=true;
-          document.getElementById("record").hidden=true;
-          document.getElementById("connection-problem").hidden=true;
-          document.getElementById("signed-out").hidden=false;
-          if(cameBackFromAuth||authorized||sdkUnavailable)showError(error);
-        }
-      }
+      }catch(error){showProfileError(error.message||"Unable to open the synthetic demo profile.");}
     }
-    initializeConnection();
+    // Defer rendering until script declarations and event handlers have initialized.
+    Promise.resolve().then(initializeConnection);
 
     function signOutDemo(event){
       event.preventDefault();
@@ -722,7 +773,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     document.getElementById("demo-lock-sign-out").addEventListener("click",signOutDemo);
 
     document.getElementById("share").addEventListener("click", function () {
-      if(!summary)return;
+      if(!summary||summary.offline)return;
       const context=summary,selected=selectedShareData();if(!selected)return;
       if(!confirm("Share these selected synthetic health record categories plus patient identity using the public demo service?\n\n"+selected.selectedNames.join(", ")+"\n\nThis is a selected summary, not a complete health record. "+(selected.multi?"Only selected imported prescriptions can include both linked sources; all other imported clinical categories come from the current connection. The earlier prescription import is a snapshot, not a live connection. ":"")+(selected.reconciliationFlags?.length?"Includes "+selected.reconciliationFlags.length+" medication reconciliation concern(s). ":"")+(selected.importNotes.length?"The summary will include the retrieval limitations and search coverage. ":"")+"Anyone with the link may be able to read it. Do not share real patient data."))return;
       const button=document.getElementById("share");button.disabled=true;
@@ -875,12 +926,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const patient=data.patient;
       document.getElementById("identity").textContent=formatName(patient);
       document.getElementById("patient-avatar").textContent=formatName(patient).trim().slice(0,1).toUpperCase()||"P";
-      document.getElementById("source").textContent=data.multi?"2 linked synthetic imports · "+sourceTitle(data.kind)+" currently authorized":"Source: "+sourceTitle(data.kind);
+      document.getElementById("source").textContent=data.offline?(activeSources.length?"Saved synthetic medication snapshots · no live EHR connection":"Independent demo profile · no EHR connected"):data.multi?"2 linked synthetic imports · "+sourceTitle(data.kind)+" recently authorized":"Source: "+sourceTitle(data.kind)+" · authorized import";
+      const profileNotice=document.getElementById("demo-profile-notice");profileNotice.dataset.offline=String(!!data.offline);
+      profileNotice.textContent=data.offline?(activeSources.length?"Saved schedule access · EHR records are snapshots and may be outdated. Reconnect to refresh or share.":"Welcome, "+demoProfile.label+". Add a confirmed medication manually or connect a sandbox to import prescriptions."):"Signed in to synthetic demo profile "+demoProfile.label+". Your schedule can be saved independently of EHR authorization.";
+      const connectionButton=document.createElement("button");connectionButton.type="button";connectionButton.className="secondary-action";connectionButton.textContent=activeSources.length?"Manage EHR connections":"Connect a health record";connectionButton.onclick=()=>document.querySelector('#portal-nav button[aria-label="My Connected Health Records"]')?.click();profileNotice.append(connectionButton);
       document.getElementById("health-demographics").textContent=[formatName(patient),patient.birthDate?"Date of birth: "+patient.birthDate:"Date of birth not recorded",formatAge(patient.birthDate),"Recorded administrative gender: "+(patient.gender||"not recorded")].join(" · ");
       const failed=Object.keys(data.errors||{}),warned=Object.keys(data.warnings||{});
       document.getElementById("health-source-note").textContent="This view contains returned records only and may be incomplete. Clinical information comes from the current "+sourceTitle(data.kind)+" connection."+(data.multi?" Prescription information includes both synthetic imports.":"")+(failed.length?" Not available: "+healthFailureOverview(data.errors):"")+(warned.length||data.medicationWarning?" Some searches returned warnings; details appear with selected results.":"");
       document.getElementById("med-status").textContent=data.medicationWarning?"The sandbox returned a search warning. Imported prescriptions may be incomplete; verify against your source records before confirming schedules.":"";
-      document.getElementById("share").disabled=false;
+      document.getElementById("share").disabled=!!data.offline;
       document.getElementById("share-picker").hidden=false;
       document.getElementById("share-link").hidden=true;document.getElementById("share-link").value="";
       document.getElementById("qr").replaceChildren();document.getElementById("qr").style.display="none";
@@ -894,6 +948,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       groupedHealth("immunizations",data.immunizations,x=>codeText(x.vaccineCode)||"Unknown vaccine",x=>x.occurrenceDateTime||x.occurrenceString||"Date not recorded");
       renderManager(data.medications);
       buildHealthPicker(data);
+      if(data.offline){
+        document.getElementById("health-source-note").textContent="Saved medication snapshots only. Other clinical categories are unavailable until you authorize and refresh an EHR; missing data is not evidence of absence.";
+        document.getElementById("share-status").textContent="Reconnect an EHR before creating a SMART Health Link. A local demo profile or saved medication snapshot is not a live authorized health record.";
+        document.getElementById("share").disabled=true;
+      }
       document.getElementById("connection-loading").hidden=true;
     }
 
@@ -1075,12 +1134,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       // Match the exact authorized fictional source set AND current imported medication content.
       // This cannot replace production authentication, authorization, or protected data storage.
       const storageScope=demoStorageScope();
-      const storageKey=storageScope?"med-manager-v2-demo-setup-1:"+encodeURIComponent(storageScope):null;
+      const storageKey=demoProfile?profileStorageKey(demoProfile):null;
       const prescriptionFingerprint=stableJSON(meds.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id))));
       const savePanel=document.createElement("section");savePanel.className="save-demo-panel";root.append(savePanel);
-      const saveTitle=document.createElement("h3");saveTitle.textContent="Remember my fictional demo setup";savePanel.append(saveTitle);
+      const saveTitle=document.createElement("h3");saveTitle.textContent="Save my fictional demo profile";savePanel.append(saveTitle);
       const saveLabel=document.createElement("label");saveLabel.className="choice-inline";const remember=document.createElement("input");remember.type="checkbox";saveLabel.append(remember,document.createTextNode("Save my synthetic setup on this browser"));savePanel.append(saveLabel);
-      const saveDescription=document.createElement("p");saveDescription.className="muted";saveDescription.textContent="Optional. Saves entered medications, schedules, review choices, local discrepancy reports, recorded doses and preferences for this fictional patient and source set. No login tokens are saved here. Browser storage is not private clinical storage; never enter real patient data. Use Reset demo on a shared device.";savePanel.append(saveDescription);
+      const saveDescription=document.createElement("p");saveDescription.className="muted";saveDescription.textContent="Optional. Saves fictional imported medication snapshots, entered medications, schedules, review choices, discrepancies, doses and preferences by demo account. No login tokens or non-medication clinical results are saved here. Browser storage is not private clinical storage; never enter real patient data. Use Forget saved setup on a shared device.";savePanel.append(saveDescription);
       const saveNotice=document.createElement("p");saveNotice.setAttribute("role","status");saveNotice.textContent="Not saved. Your changes last for this session only.";savePanel.append(saveNotice);
       const forget=document.createElement("button");forget.type="button";forget.className="secondary-action";forget.textContent="Forget saved setup";savePanel.append(forget);
       let storageEnabled=false,storageBlocked=false,restoringState=false,restoringReportId=null;
@@ -2618,8 +2677,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!storageEnabled||!storageKey||restoringState)return;
         try{
           const mapRows=map=>[...map].map(([m,v])=>[m.id,v]);
-          const data={version:1,scope:storageScope,prescriptions:prescriptionFingerprint,updatedAt:Date.now(),routine:{wake:wake.value,bed:bed.value},prefs:{...prefs},reviews:mapRows(reviews),overlapConfirmations:[...overlapConfirmations].filter(overlapScheduleAllowed).map(m=>[m.id,overlapIds(m)]),controls:[...planControls].map(([m,inputs])=>[m.id,inputs.map(i=>i.value)]),reported,archivedReports,discrepancyReports:mapRows(discrepancyReports),doseEvents:[...doseEvents],prnHistory:mapRows(prnHistory),manualHistory:mapRows(manualHistory),weeklyChanges:mapRows(weeklyChanges),intervalChanges:mapRows(intervalChanges)};
-          localStorage.setItem(storageKey,JSON.stringify(data));remember.checked=true;saveNotice.textContent="Saved on this browser for this exact fictional patient and imported prescription set.";
+          if(!validProfileSources(activeSources,demoProfile))throw new Error("Invalid demo snapshot");
+          const data={version:1,profileId:demoProfile.id,sources:activeSources,scope:storageScope,prescriptions:prescriptionFingerprint,updatedAt:Date.now(),routine:{wake:wake.value,bed:bed.value},prefs:{...prefs},reviews:mapRows(reviews),overlapConfirmations:[...overlapConfirmations].filter(overlapScheduleAllowed).map(m=>[m.id,overlapIds(m)]),controls:[...planControls].map(([m,inputs])=>[m.id,inputs.map(i=>i.value)]),reported,archivedReports,discrepancyReports:mapRows(discrepancyReports),doseEvents:[...doseEvents],prnHistory:mapRows(prnHistory),manualHistory:mapRows(manualHistory),weeklyChanges:mapRows(weeklyChanges),intervalChanges:mapRows(intervalChanges)};
+          localStorage.setItem(storageKey,JSON.stringify(data));remember.checked=true;saveNotice.textContent="Saved for this fictional demo profile on this browser. The calendar can reopen without reconnecting to an EHR.";
         }catch(e){storageEnabled=false;remember.checked=false;saveNotice.textContent="Unable to save on this browser. Current changes remain session-only; check browser storage settings.";}
       }
       flushDemoState=persistState;
@@ -2627,7 +2687,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       remember.onchange=()=>{
         if(remember.checked){
           if(storageBlocked&&!window.confirm("Replace the previous saved synthetic setup with the currently imported prescriptions and local choices?")){remember.checked=false;return;}
-          if(!window.confirm("Save fictional demo medications and dose history on this browser? Do not enable this for real patient data or on a shared device.")){remember.checked=false;return;}
+          if(!window.confirm("Save this fictional demo profile, imported medication snapshots and dose history on this browser? Do not enable this for real patient data or on a shared device.")){remember.checked=false;return;}
           storageEnabled=true;storageBlocked=false;persistState();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));
         }else{if(window.confirm("Turn off saving and remove the saved fictional setup from this browser? Current session entries will remain.")){eraseSaved();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));}else remember.checked=true;}
       };
@@ -2655,7 +2715,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!storageKey)return;
         let data;try{data=JSON.parse(localStorage.getItem(storageKey)||"null");}catch(e){saveNotice.textContent="Browser storage is unavailable. Changes are session-only.";return;}
         if(!data)return;
-        if(data.version!==1||data.scope!==storageScope){storageBlocked=true;saveNotice.textContent="This saved setup could not be matched to the same fictional patient and connected sources. No previous schedule was activated.";return;}
+        if(data.version!==1||data.profileId!==demoProfile?.id||data.scope!==storageScope){storageBlocked=true;saveNotice.textContent="This saved setup could not be matched to the selected fictional demo profile. No previous schedule was activated.";return;}
         const comparison=compareSavedPrescriptionSet(data.prescriptions,meds);
         if(!comparison){storageBlocked=true;saveNotice.textContent="The earlier saved prescription records could not be matched safely. The previous setup is preserved; review the records before replacing it.";return;}
         const {unchanged,changed,removed,added}=comparison;
@@ -2697,6 +2757,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const m=Array.isArray(row)?meds.find(x=>x.id===row[0]):null;
             if(m&&Array.isArray(row[1])&&stableJSON(row[1])===stableJSON(overlapIds(m))&&row[1].every(id=>unchanged.has(id))&&!overlapBlockReason(m))overlapConfirmations.add(m);else skipped++;
           }
+          const affectedKeys=changedMedicationKeys(data.prescriptions,comparison);
+          for(const order of [...meds,...reported]){
+            if(reviews.get(order)!=="Taking"||!medicationMatchKeys(order).some(k=>affectedKeys.has(k)))continue;
+            reviews.set(order,"Unsure");reviewControls.get(order)?.("Unsure");overlapConfirmations.delete(order);skipped++;
+            for(const linked of reported.filter(r=>r.sourceOrderId===order.id))reviews.set(linked,"Unsure");
+          }
           for(const m of meds)updateLinked(m);
           selectedDay=new Date();calendarMode="day";restoredDemo=true;
           storageEnabled=!sourceChanged&&skipped===0;storageBlocked=!storageEnabled;remember.checked=storageEnabled;
@@ -2711,7 +2777,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         finally{restoringState=false;restoringReportId=null;resetEntry();form.hidden=true;nextActions.hidden=false;}
       }
       // Open today's schedule only after medication records, controls, and optional saved state are ready.
-      restoreState();refreshAllCardStatuses();selectedDay=new Date();calendarMode="day";showSchedule();
+      restoreState();
+      if(initialSaveRequested&&!storageBlocked&&!restoredDemo&&storageKey){storageEnabled=true;remember.checked=true;}
+      initialSaveRequested=false;
+      try{sessionStorage.setItem(PROFILE_SESSION_KEY,JSON.stringify({id:demoProfile.id,save:false}));}catch(_){}
+      refreshAllCardStatuses();selectedDay=new Date();calendarMode="day";showSchedule();
     }
 
     // Categorize each imported prescription exactly once, prioritizing reconciliation over recorded status.
@@ -2856,7 +2926,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       left.append(previewFeedback);
       refreshHealthPreviews=draw;draw();
       selectedShareData=()=>{
-        if(data!==summary||data.multi&&(!activeSources.every(validSnapshot)||activeSources.length!==2||!sameSyntheticPatient(activeSources[0].patient,activeSources[1].patient))){
+        if(data.offline||data!==summary||!activeSources.length||!activeSources.every(validSnapshot)||data.multi&&(activeSources.length!==2||!sameSyntheticPatient(activeSources[0].patient,activeSources[1].patient))){
           document.getElementById("share-status").textContent="The linked synthetic records changed or an earlier import expired. Reconnect and review the records before sharing.";return null;
         }
         if(!selected.size){document.getElementById("share-status").textContent="Select at least one available category above to share.";return null;}
@@ -2923,7 +2993,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       var status = document.getElementById("share-status");
       status.textContent = "Encrypting the summary…";
       var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
-      if(summary!==context||data.multi&&!activeSources.every(validSnapshot))throw new Error("The linked records changed or expired. Reconnect and create a new summary.");
+      if(summary!==context||!activeSources.every(validSnapshot))throw new Error("The linked records changed or expired. Reconnect and create a new summary.");
       var bundle = ipsBundle(data);
       var keyBytes = crypto.getRandomValues(new Uint8Array(32));
       var key = base64url(keyBytes);
@@ -2931,7 +3001,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         .setProtectedHeader({ alg: "dir", enc: "A256GCM", cty: "application/fhir+json" })
         .encrypt(keyBytes);
 
-      if(summary!==context||data.multi&&!activeSources.every(validSnapshot))throw new Error("The linked records changed or expired. Reconnect and create a new summary.");
+      if(summary!==context||!activeSources.every(validSnapshot))throw new Error("The linked records changed or expired. Reconnect and create a new summary.");
       status.textContent = "Hosting the encrypted file…";
       var created = await fetch("https://api.vaxx.link/api/shl", {
         method: "POST",
@@ -2940,7 +3010,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       });
       if (!created.ok) throw new Error("Could not create a health link (" + created.status + ").");
       var shl = await created.json();
-      if(summary!==context||data.multi&&!activeSources.every(validSnapshot))throw new Error("The linked records changed or expired. Reconnect and create a new summary.");
+      if(summary!==context||!activeSources.every(validSnapshot))throw new Error("The linked records changed or expired. Reconnect and create a new summary.");
       var uploaded = await fetch("https://api.vaxx.link/api/shl/" + encodeURIComponent(shl.id) + "/file", {
         method: "POST",
         headers: {
@@ -2959,7 +3029,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       var shlink = "shlink:/" + base64url(JSON.stringify(payload));
       var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
 
-      if(summary!==context||data.multi&&!activeSources.every(validSnapshot))return;
+      if(summary!==context||!activeSources.every(validSnapshot))return;
       var box = document.getElementById("share-link");
       box.hidden = false;
       box.value = viewer;

@@ -1406,6 +1406,20 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const start=calendarMode==="week"?shift(selectedDay,-selectedDay.getDay()):selectedDay;
         const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
         const all=days.map(entries);
+        // A confirmed prescription can be absent from a past calendar date
+        // because its treatment period has not started yet.
+        if(calendarMode==="day"){
+          const displayedDate=dateKey(start);
+          for(const m of confirmed.filter(overlapScheduleAllowed)){
+            const plan=plans.get(m);
+            if(plan.start&&displayedDate<plan.start){
+              const firstDate=new Date(plan.start+"T12:00:00");
+              const info=add(dashboard,"div","","calendar-adjustment-notice");
+              add(info,"p",medicationName(m)+" — Prescription starts "+firstDate.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})+". No reminders are scheduled before this date.");
+              btn(info,"View scheduled reminder",()=>openOverlapCalendar(m));
+            }
+          }
+        }
         if(calendarMode==="day"){
           const scheduled=all[0].filter(e=>e.kind==="scheduled"&&!e.earlier&&!e.spacingReview),count=all[0].filter(e=>e.kind==="actual").length,total=scheduled.length+count;
           const next=scheduled.find(e=>(e.dueAt??new Date(dateKey(start)+"T"+e.time).getTime())>=Date.now());
@@ -1651,8 +1665,32 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         persistState();refreshAllCardStatuses();
         if(!overlapScheduleAllowed(order))return;
         scheduleFeedback=medicationName(order)+" · "+sourceLabel(order)+" — "+overlapScheduledDetail(order)+" The source reconciliation warning remains open."+(storageEnabled?"":storageBlocked?" Saved setup needs review; this confirmation is session-only until you replace it.":" Session-only until you enable saving in My Medications.");
-        const first=plans.get(order)?.start;
-        selectedDay=first&&first>dateKey(new Date())?new Date(first+"T12:00:00"):new Date();calendarMode="day";showSchedule();
+        openOverlapCalendar(order);
+      }
+      // Navigate from a confirmed duplicate to a date on which its recorded plan
+      // applies, rather than retaining an unrelated date from the last calendar view.
+      function overlapCalendarDate(order,today=new Date()){
+        if(!overlapScheduleAllowed(order))return null;
+        const plan=plans.get(order),todayDate=dateKey(today);
+        const first=plan.start&&plan.start>todayDate?plan.start:todayDate;
+        const changed=weeklyChanges.get(order);
+        let candidate=new Date(first+"T12:00:00");
+        if(changed&&dateKey(candidate)>=changed.from&&dateKey(candidate)<changed.start)candidate=new Date(changed.start+"T12:00:00");
+        for(let i=0;i<8;i++,candidate=shift(candidate,1)){
+          const date=dateKey(candidate);
+          if(plan.end&&date>plan.end)return null;
+          if(changed&&date>=changed.from){if(date<changed.start||candidate.getDay()!==changed.day)continue;}
+          else if(plan.days&&!plan.days.includes(["sun","mon","tue","wed","thu","fri","sat"][candidate.getDay()]))continue;
+          return candidate;
+        }
+        return null;
+      }
+      function openOverlapCalendar(order){
+        if(!overlapScheduleAllowed(order)){openMedications();revealMedicationCard(order)?.scrollIntoView({block:"start"});return;}
+        const applicable=overlapCalendarDate(order);
+        selectedDay=applicable||new Date();calendarMode="day";
+        if(!applicable)scheduleFeedback=medicationName(order)+" — No remaining scheduled date is available within the recorded treatment period. Review current instructions with your provider.";
+        showSchedule();
       }
       function refreshOverlapComparison(order){
         const ui=overlapUI.get(order);if(!ui)return;
@@ -1662,7 +1700,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         ui.status.className=scheduled?"status-positive":label==="Confirmation needed"?"status-caution":"muted";
         ui.hint.textContent=scheduled?overlapScheduledDetail(order)+" Reconciliation is still needed with your provider."+(storageEnabled?"":storageBlocked?" Saved setup needs review; this confirmation is session-only.":" This confirmation is session-only unless saving is enabled."):reason||"Select Confirm recorded times & add to calendar to activate this reminder.";
         ui.schedule.hidden=review!=="Taking"||scheduled;ui.schedule.disabled=!!reason;
-        ui.calendar.hidden=!scheduled;
+        ui.calendar.hidden=!scheduled;ui.calendar.disabled=!scheduled;
         ui.report.textContent=discrepancyReports.has(order)?"View / update discrepancy":"Report a discrepancy";
         const states=ui.group.map(overlapReminderState),scheduledCount=states.filter(state=>state.scheduled).length,confirmationNeeded=states.some(state=>state.label==="Confirmation needed");
         ui.groupStatus.textContent=scheduledCount?scheduledCount+" scheduled":confirmationNeeded?"Confirmation needed":"Not scheduled";
@@ -2171,7 +2209,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       }
       portalNav.replaceChildren();portalTop.replaceChildren();
       const collapse=document.createElement("button");collapse.type="button";collapse.className="portal-collapse";collapse.textContent="☰";collapse.setAttribute("aria-label","Toggle navigation");collapse.setAttribute("aria-expanded","true");collapse.onclick=()=>{const shell=portalNav.parentElement;const closed=shell.classList.toggle("nav-collapsed");collapse.setAttribute("aria-expanded",String(!closed));};portalNav.append(collapse);
-      const links=[["schedule","▦","Today's Schedule",()=>finish.click()],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;s.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyBrowser.scrollIntoView({block:"start"});}],["connections","↔","My Connected Health Records",()=>selectWorkspace("connections")],["health","♡","My Health Information – SMART Health Link",()=>selectWorkspace("health")]];
+      const links=[["schedule","▦","Today's Schedule",()=>{selectedDay=new Date();calendarMode="day";finish.click();}],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;s.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyBrowser.scrollIntoView({block:"start"});}],["connections","↔","My Connected Health Records",()=>selectWorkspace("connections")],["health","♡","My Health Information – SMART Health Link",()=>selectWorkspace("health")]];
       links.forEach(([key,icon,label,fn])=>{const b=document.createElement("button");b.type="button";b.title=label;b.setAttribute("aria-label",label);const glyph=document.createElement("span");glyph.className="nav-glyph";glyph.textContent=icon;glyph.setAttribute("aria-hidden","true");const t=document.createElement("span");t.className="nav-label";t.textContent=label;b.append(glyph,t);b.onclick=fn;portalNav.append(b);navButtons.set(key,b);});
       const topAdd=document.createElement("button");topAdd.type="button";topAdd.textContent="+ Add Medication";topAdd.onclick=openAdd;portalTop.append(topAdd);selectWorkspace("medications");form.hidden=true;
 
@@ -2598,7 +2636,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           }
           const hint=line("p","","muted");hint.setAttribute("role","status");
           const schedule=button("Confirm recorded times & add to calendar",()=>confirmOverlapSchedule(m),"overlap-schedule");
-          const calendar=button("View my medication calendar",()=>finish.click());
+          const calendar=button("View scheduled reminder in calendar",()=>openOverlapCalendar(m));
           const report=button("Report a discrepancy",()=>{const card=revealMedicationCard(m);cardStatuses.get(m)?.openDiscrepancy?.();card?.scrollIntoView({block:"start"});},"secondary-action overlap-details-link");
           overlapUI.set(m,{choices,status,hint,schedule,calendar,report,group,groupStatus});
           const fold=medicationSummaryRows.get(m)?.fold;
@@ -2699,7 +2737,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const count=(n,s)=>n+" "+s+(n===1?"":"s");
             const affected=[...changed.map(m=>medicationName(m)+" (changed)"),...removed.map(m=>medicationName(m)+" (no longer returned)")];
             const changes=[changed.length?count(changed.length,"changed prescription"):null,removed.length?(removed.length+" prescription"+(removed.length===1?"":"s")+" no longer returned"):null,added.length?count(added.length,"new prescription"):null,skipped?count(skipped,"saved entry")+" held back":null].filter(Boolean).join("; ");
-            saveNotice.textContent="Unchanged schedules restored. "+(changes?changes+". ":"")+(affected.length?"Review: "+affected.join(", ")+". ":"")+"Reminders for affected records were not restored. Your previous setup is kept until you review the medications and approve saving the updated schedule.";
+            saveNotice.textContent="Unchanged schedules restored. "+(changes?changes+". ":"")+(affected.length?"Review: "+affected.join(", ")+". ":"")+"Affected old reminders were not automatically restored. You can confirm current reminders for this session. Your previous setup is kept until you review the medications and approve saving the updated schedule.";
           }else saveNotice.textContent="Saved fictional setup restored. "+(added.length?added.length+" new prescription"+(added.length===1?" needs":"s need")+" review. ":"")+"Re-enable reminders in Alert Center to resume alerts.";
           setupStatus.textContent=saveNotice.textContent;
         }catch(e){storageEnabled=false;storageBlocked=true;remember.checked=false;prefs.enabled=false;reviews.clear();overlapConfirmations.clear();for(const m of meds){reviewControls.get(m)?.("Not reviewed");updateLinked(m);}saveNotice.textContent="Saved setup could not be fully restored. All reminders remain paused; review before using this demo.";}

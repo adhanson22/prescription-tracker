@@ -1095,9 +1095,57 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     }
     // A patient-confirmed local clock schedule never changes the imported order.
     const overlapDailyCounts={daily:1,twice:2,three:3};
+    // Daily reminder fallback: written directions may be clear even when an
+    // imported Timing resource has missing, nonstandard, or unsupported metadata.
+    // This is a patient-confirmed local reminder, not a new prescription or a
+    // claim that structured timing has been clinically validated.
+    function overlapWrittenReminderProfile(m){
+      if(m.status!=="active"||recordedTreatmentEnded(m)||recordedDispensingAuthorizationEnded(m))return null;
+      const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[],d=ds[0];
+      if(ds.length!==1||!d||d.asNeededBoolean===true||d.asNeededCodeableConcept||d.maxDosePerPeriod||d.maxDosePerAdministration||d.maxDosePerLifetime||d.doseAndRate?.some(x=>x.doseRange||x.rateQuantity||x.rateRange||x.rateRatio))return null;
+      const written=[d.text,d.patientInstruction,...(d.additionalInstruction||[]).map(codeText)].filter(Boolean).join(" — ");
+      const daily=writtenDailyFrequency(written)||(/\b(?:daily|every day|each day)\b/i.test(written)&&!/\b(?:times?|twice|three|four|five|six|every other)\b/i.test(written)?"daily":null);
+      if(!daily||otherTimingRestriction(written)||wakingInstruction(written)||continuousInstruction(written)||/\b(?:every\s+\d+\s*hours?|as needed|prn|taper|as directed|as tolerated|maximum|no more than|up to|alternat\w*|cycle|skip|weekly|monthly|for\s+\d+\s*(?:days?|weeks?|months?)|until finished|before|after|with (?:food|meals?|breakfast|lunch|dinner)|without food)\b/i.test(written))return null;
+      const t=d.timing?.repeat||{},n=overlapDailyCounts[daily];
+      // Do not discard known course limits, event timing, or explicit conflicts.
+      if(d.timing?.event?.length||t.count!=null||t.countMax!=null||t.boundsDuration||t.boundsRange||t.frequencyMax!=null||t.periodMax!=null||t.dayOfWeek?.length||t.offset!=null||t.when?.some(x=>!["MORN","AFT","EVE","NIGHT"].includes(x)))return null;
+      const rawFrequency=t.frequency,rawPeriod=t.period,unit=String(t.periodUnit||"").toLowerCase();
+      const dailyUnit=["d","day","days"].includes(unit),hourUnit=["h","hr","hrs","hour","hours"].includes(unit);
+      if(rawFrequency!=null&&(!Number.isFinite(Number(rawFrequency))||Number(rawFrequency)!==n))return null;
+      if(unit&&(!dailyUnit&&!hourUnit))return null;
+      if(rawPeriod!=null&&(!Number.isFinite(Number(rawPeriod))||(hourUnit?!(Number(rawPeriod)===24&&n===1):Number(rawPeriod)!==1)))return null;
+      // QD/BID/TID and equivalent coding may be present with or without repeat.
+      // Conflicting recognized codes stay paused; unrecognized formatting alone
+      // does not prevent a reminder based on clear written instructions.
+      const timingCode=d.timing?.code;
+      const codeValues=[timingCode?.text,...(timingCode?.coding||[]).flatMap(c=>[c.code,c.display])].filter(Boolean);
+      for(const value of codeValues){
+        const key=String(value).trim().toLowerCase().replace(/[\s._-]+/g,"");
+        const known=({qd:"daily",od:"daily",daily:"daily",onceaday:"daily",oncedaily:"daily",q24h:"daily",bid:"twice",biddaily:"twice",twicedaily:"twice",twiceaday:"twice",tid:"three",threetimesdaily:"three",threetimesaday:"three"})[key]||writtenDailyFrequency(value);
+        if(known&&known!==daily||!known&&/\b(?:as needed|prn|qid|q\d+h|weekly|monthly|bedtime|before meals|after meals)\b/i.test(value))return null;
+      }
+      const rawTimes=t.timeOfDay||[];
+      if(!Array.isArray(rawTimes)||rawTimes.some(v=>typeof v!=="string"||!/^([01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(v)))return null;
+      const times=rawTimes.map(v=>v.slice(0,5));
+      if(times.length&&(times.length!==n||new Set(times).size!==times.length))return null;
+      const parseDate=value=>{
+        if(!value)return undefined;
+        const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+        return match?calendarDate(match[1],match[2],match[3]):null;
+      };
+      const start=parseDate(t.boundsPeriod?.start),end=treatmentEndDate(m)||parseDate(t.boundsPeriod?.end);
+      if(t.boundsPeriod?.start&&!start||t.boundsPeriod?.end&&!end||start&&end&&start>end)return null;
+      // For precise treatment bounds, use their actual instant too, so a
+      // chosen reminder cannot precede or follow a recorded treatment window.
+      const boundInstant=value=>typeof value==="string"&&value.includes("T")?Date.parse(value):undefined;
+      const effectiveFrom=boundInstant(t.boundsPeriod?.start),effectiveUntil=boundInstant(t.boundsPeriod?.end);
+      if(effectiveFrom!==undefined&&!Number.isFinite(effectiveFrom)||effectiveUntil!==undefined&&!Number.isFinite(effectiveUntil))return null;
+      return {frequency:daily,partialFrequency:n,textDaily:daily,times,start,end,written,effectiveFrom,effectiveUntil,patientConfirmedWritten:true};
+    }
     function overlapManualProfile(m){
       if(m.status!=="active"||recordedTreatmentEnded(m)||recordedDispensingAuthorizationEnded(m)||overlapRecordedPlan(m))return null;
-      const p=supplementProfile(m);
+      const structured=supplementProfile(m);
+      const p=structured&&(!structured.frequency||overlapDailyCounts[structured.frequency])?structured:overlapWrittenReminderProfile(m);
       if(!p||p.textHours||p.frequency&&!overlapDailyCounts[p.frequency])return null;
       if(/\b(?:every other day|alternate days?|every \d+ days?|weekly|monthly|cycle|cyclic|skip|days? off|on days?|for \d+ days?|for \d+ weeks?|as tolerated|until finished|maximum|up to|no more than)\b/i.test(p.written))return null;
       // Do not override an explicit clock time or time-of-day restriction.
@@ -1114,7 +1162,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       if(p.times.length&&times.join(",")!==p.times.slice().sort().join(","))return null;
       const start=choice.start;
       if(typeof start!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(start)||calendarDate(...start.split("-"))!==start||p.start&&start<p.start||p.end&&start>p.end)return null;
-      return {overlapLocal:true,prescribedClockTimes:false,start,end:p.end,times:()=>times.slice()};
+      return {overlapLocal:true,prescribedClockTimes:false,start,end:p.end,effectiveFrom:p.effectiveFrom,effectiveUntil:p.effectiveUntil,times:()=>times.slice()};
     }
     // Incomplete structured instructions are not the same as a patient not knowing their regimen.
     // A supported supplemental record can carry a patient-confirmed plan without changing the FHIR order.
@@ -1565,7 +1613,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
               const key=occurrenceKey(m,date,time,at),due=at??new Date(date+"T"+time).getTime();
               // Once recorded, render the administration only at its actual time; keep the
               // original scheduled key for history, reminder suppression, correction and undo.
-              if(doseEvents.has(key)||p.effectiveFrom&&due<p.effectiveFrom)return;
+              if(doseEvents.has(key)||p.effectiveFrom&&due<p.effectiveFrom||p.effectiveUntil&&due>p.effectiveUntil)return;
               const earlier=!!changes.length&&due<=changes[changes.length-1].cutoff;
               const spacingReview=!!p.wakingHours&&!earlier&&wakingSpacingReview(m,p,due,changes);
               out.push({m,time,kind:"scheduled",key,earlier,spacingReview,...(at!==undefined?{dueAt:at}:{})});
@@ -1823,7 +1871,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(order.status!=="active"||historical(order)||recordedDispensingAuthorizationEnded(order))return "This record cannot supply a current automatic reminder. Review it with your clinician or pharmacist.";
         if(reviews.get(order)!=="Taking")return "Select I take this prescription if it reflects your current instructions.";
         if(group.some(other=>other!==order&&reviews.get(other)==="Taking"))return "More than one matching prescription is marked Taking. Confirm current instructions with your clinician or pharmacist before setting a reminder.";
-        if(group.some(other=>other!==order&&!["Not taking","Unsure"].includes(reviews.get(other))))return "Review the other matching prescriptions. Choose Not taking or Unsure, whichever is accurate.";
         if(group.some(other=>other!==order&&overlapConfirmations.has(other)))return "Another reminder in this group is already confirmed.";
         if(discrepancyReports.get(order)?.status==="open")return "A discrepancy on this selected prescription is unresolved. Confirm the current instructions before scheduling.";
         if(reported.some(r=>group.some(m=>r.sourceOrderId===m.id||medicationName(m).trim().toLowerCase()===medicationName(r).trim().toLowerCase())))return "A matching patient-reported entry already exists. Review that entry before scheduling another.";
@@ -1867,7 +1914,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         return times+(plan.start&&plan.start>dateKey(new Date())?" Starts "+plan.start+".":"");
       }
       function setOverlapReview(order,value){
-        if(reviews.get(order)!==value){overlapMembers.get(order)?.forEach(m=>overlapConfirmations.delete(m));scheduleFeedback="";}
+        if(reviews.get(order)!==value){overlapConfirmations.delete(order);if(value==="Taking")overlapMembers.get(order)?.forEach(m=>overlapConfirmations.delete(m));scheduleFeedback="";}
         reviews.set(order,value);reviewControls.get(order)?.(value);
         reported.filter(x=>x.sourceOrderId===order.id).forEach(x=>reviews.set(x,value==="Taking"?"Taking":"Not taking"));
         persistState();refreshAllCardStatuses();
@@ -1875,9 +1922,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       function confirmOverlapSchedule(order){
         if(overlapSetupReason(order))return;
         const choice=overlapChoiceFromUI(order);
-        const uncertain=overlapMembers.get(order).some(m=>m!==order&&reviews.get(m)==="Unsure");
+        const uncertain=overlapMembers.get(order).some(m=>m!==order&&reviews.get(m)!=="Not taking");
         const confirmation=ingredientReviewGroup(order)||uncertain||choice?
-          "Confirm that your clinician or pharmacist has clarified the exact medication, strength, dose and timing you follow, and that this ONE reminder schedule is appropriate. "+(uncertain?"Other records marked Unsure remain unresolved and unscheduled. ":"")+"Do not change treatment based on this comparison. This creates a local reminder only; the source prescription and reconciliation concern remain unchanged.":
+          "Confirm that your clinician or pharmacist has clarified the exact medication, strength, dose and timing you follow, and that this ONE reminder schedule is appropriate. "+(choice&&!["order","original-order","reflex-order","filler-order","instance-order"].includes(order.intent)?"The imported record does not establish a confirmed prescription order; rely only on your independently confirmed instructions. ":"")+(uncertain?"Other records marked Unsure or not yet reviewed remain unresolved and unscheduled. ":"")+"Do not change treatment based on this comparison. This creates a local reminder only; the source prescription and reconciliation concern remain unchanged.":
           "Confirm that this is the ONE prescription you currently follow and that its recorded dose, timing and treatment dates match your current prescription label or clinician-confirmed instructions. This only sets reminders in your local demo; it does not resolve the EHR discrepancy or change your treatment.";
         if(!window.confirm(confirmation)||overlapSetupReason(order))return;
         if(choice){const plan=overlapManualPlan(order,choice);if(!plan)return;overlapLocalChoices.set(order,choice);plans.set(order,plan);}
@@ -1902,6 +1949,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           if(plan.end&&date>plan.end)return null;
           if(changed&&date>=changed.from){if(date<changed.start||candidate.getDay()!==changed.day)continue;}
           else if(plan.days&&!plan.days.includes(["sun","mon","tue","wed","thu","fri","sat"][candidate.getDay()]))continue;
+          if(plan.overlapLocal&&!plan.times().some(time=>{const due=new Date(date+"T"+time).getTime();return (!plan.effectiveFrom||due>=plan.effectiveFrom)&&(!plan.effectiveUntil||due<=plan.effectiveUntil);}))continue;
           return candidate;
         }
         return null;
@@ -1923,7 +1971,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const setupReason=overlapSetupReason(order);
         if(ui.local){ui.local.box.hidden=review!=="Taking"||scheduled;ui.local.labels.forEach((l,i)=>l.hidden=i>=(overlapDailyCounts[ui.local.frequency.value]||0));}
         ui.hint.textContent=scheduled?overlapScheduledDetail(order)+" Reconciliation is still needed with your provider."+(storageEnabled?"":storageBlocked?" Saved setup needs review; this confirmation is session-only.":" This confirmation is session-only unless saving is enabled."):setupReason||(ui.local?"Confirm your selected reminder times.":ingredientReviewGroup(order)?"Confirm the exact product, strength and current instructions with your clinician or pharmacist before scheduling.":"Select Confirm recorded times & add to calendar to activate this reminder.");
-        ui.schedule.hidden=review!=="Taking"||scheduled;ui.schedule.disabled=!!setupReason;
+        ui.schedule.hidden=review!=="Taking"||scheduled||!ui.local&&!plans.get(order)?.overlapFixed;ui.schedule.disabled=!!setupReason;
         ui.calendar.hidden=!scheduled;ui.calendar.disabled=!scheduled;
         ui.report.textContent=discrepancyReports.has(order)?"View / update discrepancy":"Report a discrepancy";
         const states=ui.group.map(overlapReminderState),scheduledCount=states.filter(state=>state.scheduled).length,confirmationNeeded=states.some(state=>state.label==="Confirmation needed");
@@ -2869,13 +2917,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const profile=plan?null:overlapManualProfile(m);
           let local=null;
           if(profile){
-            const box=document.createElement("fieldset"),legend=document.createElement("legend");legend.textContent="Set my reminder times";box.append(legend);record.append(box);box.hidden=true;
-            const note=document.createElement("p");note.textContent="Choose the schedule confirmed by your clinician or pharmacist. Your original prescription will not change.";box.append(note);
-            const frequencyLabel=document.createElement("label");frequencyLabel.textContent="Confirmed frequency ";const frequency=document.createElement("select");frequencyLabel.append(frequency);box.append(frequencyLabel);
+            const box=document.createElement("fieldset"),legend=document.createElement("legend");legend.textContent="Set my reminder time";box.append(legend);record.append(box);box.hidden=true;
+            const note=document.createElement("p");note.textContent="Choose your reminder time using the current instructions confirmed by your clinician or pharmacist. This only sets a reminder; your original prescription will not change.";box.append(note);
+            const frequencyLabel=document.createElement("label");frequencyLabel.textContent="Reminder frequency ";const frequency=document.createElement("select");frequencyLabel.append(frequency);box.append(frequencyLabel);
             if(profile.frequencies.length>1){const option=document.createElement("option");option.value="";option.textContent="Choose frequency";frequency.append(option);}
             for(const f of profile.frequencies){const option=document.createElement("option");option.value=f;option.textContent=({daily:"Once daily",twice:"Twice daily",three:"Three times daily"})[f];frequency.append(option);}
             const labels=[],inputs=[];
-            for(let i=0;i<3;i++){const label=document.createElement("label");label.textContent="Reminder time "+(i+1)+" ";const input=document.createElement("input");input.type="time";if(profile.times.length){input.value=profile.times[i]||"";input.readOnly=true;}label.append(input);box.append(label);labels.push(label);inputs.push(input);input.oninput=()=>refreshOverlapComparison(m);}
+            for(let i=0;i<3;i++){const label=document.createElement("label");label.textContent="Reminder time"+(profile.frequencies.length===1&&profile.frequencies[0]==="daily"?"":" "+(i+1))+" ";const input=document.createElement("input");input.type="time";if(profile.times.length){input.value=profile.times[i]||"";input.readOnly=true;}label.append(input);box.append(label);labels.push(label);inputs.push(input);input.oninput=()=>refreshOverlapComparison(m);}
             frequency.onchange=()=>refreshOverlapComparison(m);
             local={box,frequency,labels,inputs,profile};
           }

@@ -410,6 +410,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .measurement-history-selector{border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:8px 12px;min-width:0}.measurement-history-selector legend{font-weight:700;padding:0 4px}.measurement-history-selector .choice-inline{margin:4px 0}.measurement-history-selector p{font-size:.87rem;margin:8px 0 2px}
 
 .history-browser .reported-history-item>summary{color:var(--teal-dark)}.history-browser .reported-history-item.reconciliation-marked>summary{color:#9c241e}.reported-history-item .history-browser-record{border:0;margin:0;box-shadow:none;background:transparent}
+
+#manager>.past-reported-medications{background:#f4f2fa;border-color:#d8cfe9;border-left:4px solid #7b659f}#manager>.past-reported-medications>summary{color:#554278}.past-reported-item>summary{padding:12px;color:var(--teal-dark)}.past-reported-item .history-browser-record{border:0;margin:0;background:none}.past-dose-history{padding-left:1.25rem}.past-dose-history li{margin:5px 0;line-height:1.45}.past-dose-missed{color:#9c241e}.past-dose-taken{color:#246d48}
+
+.health-record-categories,.measurement-categories{margin-top:10px}.health-record-categories>h4,.measurement-categories>h4{margin:0 0 8px;font-size:1rem;color:var(--teal-dark)}.measurement-categories{border-top:2px solid #c9d9d3;padding-top:16px;margin-top:18px}.measurement-categories .measurement-history-selector{margin:8px 0 12px;background:#f4f8f6}
 </style>
 </head>
 <body>
@@ -1356,7 +1360,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const note=document.createElement("p");note.textContent="We flag overnight reminders. These optional times can prefill a separately confirmed waking-hours schedule; changing them never changes an existing medication schedule.";routine.append(note);
       const overnight=v=>wake.value&&bed.value&&wake.value!==bed.value&&(wake.value<bed.value?(v<wake.value||v>=bed.value):(v>=bed.value&&v<wake.value));
       const reviews = new Map();
-      const reported=[],archivedReports=[],externalReviewRows=new WeakMap(); // Retired local versions retain recorded administration history, not active reminders.
+      const reported=[],stoppedReports=[],archivedReports=[],externalReviewRows=new WeakMap(),reportedRowActions=new WeakMap(); // Retired local versions retain recorded administration history, not active reminders.
       const discrepancyReports=new Map();
       const discrepancyTypes=["Outdated or incorrect prescription status","Missing or unclear dosage instructions","Incorrect dosage or timing","Possible duplicate or overlapping prescriptions","Different instructions from another provider","Other medication discrepancy"];
       const planControls=new Map();
@@ -1377,11 +1381,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       let storageEnabled=false,storageBlocked=false,restoringState=false,restoringReportId=null;
       function eraseSaved(allRelated=false){if(storageKey){try{if(allRelated)clearRelatedSavedSetups(storageScope);else localStorage.removeItem(storageKey);}catch(e){saveNotice.textContent="Browser storage unavailable; saved data could not be cleared.";return false;}}storageEnabled=false;storageBlocked=false;remember.checked=false;saveNotice.textContent="Saved schedule removed from this browser. Your current session remains open.";return true;}
       // Export local patient reports as FHIR statements, never as clinician-issued orders.
-      function reportedReview(m){return (m.sourceOrderId?reviews.get(meds.find(x=>x.id===m.sourceOrderId)):reviews.get(m))||"Not reviewed";}
-      function reportedStatementStatus(m){const review=reportedReview(m);return review==="Taking"?"active":review==="Not taking"?"not-taken":"unknown";}
+      function reportedReview(m){return m.stoppedAt?"Not taking":(m.sourceOrderId?reviews.get(meds.find(x=>x.id===m.sourceOrderId)):reviews.get(m))||"Not reviewed";}
+      function reportedStatementStatus(m){if(m.stoppedAt)return "stopped";const review=reportedReview(m);return review==="Taking"?"active":review==="Not taking"?"not-taken":"unknown";}
       const reportedExternalFlag=m=>externalPrescriptionReviewFlag(m,meds,reportedReview(m));
-      getReportedReconciliationFlag=statement=>{const m=reported.find(r=>r.id.replace("reported-","")===statement.id);return m?reportedExternalFlag(m):null;};
-      getReportedStatements=()=>reported.map(m=>({resourceType:"MedicationStatement",id:m.id.replace("reported-",""),status:reportedStatementStatus(m),medicationCodeableConcept:{text:medicationName(m)},subject:{reference:"urn:uuid:"+summary.patient.id},informationSource:{reference:"urn:uuid:"+summary.patient.id,display:"Patient reported"},dateAsserted:new Date().toISOString(),note:[{text:"Patient-reported "+(m.reportedCategory||"medication")+"; not independently verified."},...(m.sourceOrderId?[{text:"Supplemental instructions for imported prescription "+m.sourceOrderId+"; original order unchanged."}]:[]),...(isExternalPrescription(m)?[{text:externalPrescriptionImportNote(m,meds)}]:[]),...(m.strength?[{text:"Reported strength/concentration: "+m.strength}]:[]),...(m.provider?[{text:"Reported prescriber: "+m.provider}]:[]),...(m.verificationSource?[{text:"Patient reports checking instructions against: "+m.verificationSource+"; not independently verified."}]:[])],dosage:m.dosageInstruction.map(d=>({...d}))}));
+      getReportedReconciliationFlag=statement=>{const m=[...reported,...stoppedReports].find(r=>r.id.replace("reported-","")===statement.id);return m?reportedExternalFlag(m):null;};
+      getReportedStatements=()=>[...reported,...stoppedReports].map(m=>({resourceType:"MedicationStatement",id:m.id.replace("reported-",""),status:reportedStatementStatus(m),medicationCodeableConcept:{text:medicationName(m)},subject:{reference:"urn:uuid:"+summary.patient.id},informationSource:{reference:"urn:uuid:"+summary.patient.id,display:"Patient reported"},dateAsserted:new Date().toISOString(),note:[{text:"Patient-reported "+(m.reportedCategory||"medication")+"; not independently verified."},...(m.stoppedAt?[{text:"Patient reports no longer taking this medication as of "+new Date(m.stoppedAt).toISOString()+". Local reminders stopped; no change to any source prescription."}]:[]),...(m.sourceOrderId?[{text:"Supplemental instructions for imported prescription "+m.sourceOrderId+"; original order unchanged."}]:[]),...(isExternalPrescription(m)?[{text:externalPrescriptionImportNote(m,meds)}]:[]),...(m.strength?[{text:"Reported strength/concentration: "+m.strength}]:[]),...(m.provider?[{text:"Reported prescriber: "+m.provider}]:[]),...(m.verificationSource?[{text:"Patient reports checking instructions against: "+m.verificationSource+"; not independently verified."}]:[])],dosage:m.dosageInstruction.map(d=>({...d}))}));
       const plans = new Map();
       const doseEvents = new Map(),missedEvents=new Map();
       const missedReasons=["Forgot","Medication unavailable","Experiencing side effects","Advised by healthcare provider","Other","Prefer not to say"];
@@ -1799,14 +1803,16 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
               });
             }else (change&&date>=change.from?[change.time]:original).forEach(time=>emit(time));
           });
+          // Retain as-needed administrations even after a local schedule is stopped or edited.
+          [...stoppedReports,...archivedReports].forEach(m=>(prnHistory.get(m)||[]).forEach(at=>{const d=new Date(at);if(dateKey(d)===date)out.push({m,time:clock(d),kind:"taken",at});}));
           doseEvents.forEach((at,key)=>{
-            const [,id]=key.split("|"),m=[...meds,...reported,...archivedReports].find(x=>x.id===id),d=new Date(at);
+            const [,id]=key.split("|"),m=[...meds,...reported,...stoppedReports,...archivedReports].find(x=>x.id===id),d=new Date(at);
             if(m&&dateKey(d)===date)out.push({m,time:clock(d),kind:"actual",key,at,scheduledAt:scheduledAtFromKey(key)});
           });
           // A missed occurrence is not an administration. Retain it on the original
           // scheduled day even if later medication settings change.
           missedEvents.forEach((record,key)=>{
-            const [scheduledDate,id,time]=key.split("|"),m=[...meds,...reported,...archivedReports].find(x=>x.id===id);
+            const [scheduledDate,id,time]=key.split("|"),m=[...meds,...reported,...stoppedReports,...archivedReports].find(x=>x.id===id);
             if(m&&scheduledDate===date&&!doseEvents.has(key))out.push({m,time,kind:"missed",key,dueAt:scheduledAtFromKey(key),missed:record});
           });
           // Display repeated local clock times in actual elapsed order.
@@ -1900,6 +1906,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             if(e.dueAt!==undefined&&events.some(other=>other!==e&&other.m===e.m&&other.kind==="scheduled"&&other.time===e.time&&other.dueAt!==e.dueAt))add(item,"div","Repeated local clock time · "+offsetText(e.dueAt),"muted");
             if(e.earlier)add(item,"div","Previous reminder retained for history. No active alert; not marked as taken or missed.","muted");
             if(e.spacingReview)add(item,"div","This planned time is too close to a recorded or previous planned dose. Confirm spacing with your clinician or pharmacist. No automatic alert.","issue-warning");
+            if(stoppedReports.includes(e.m))add(item,"div","Past patient-reported medication · recorded history only","muted");
             if(archivedReports.includes(e.m)){
               const q=e.m.dosageInstruction?.[0]?.doseAndRate?.[0]?.doseQuantity;
               add(item,"div","Previous medication entry · preserved dose history"+(q?.value!=null?" · recorded entry: "+q.value+" "+(q.unit||q.code||""):""),"muted");
@@ -2390,6 +2397,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const reportedHistoryHeading=document.createElement("summary");reportedHistoryHeading.textContent="Patient-reported medications and supplements";
       const reportedHistoryCount=document.createElement("span");reportedHistoryCount.className="history-count";reportedHistoryHeading.append(reportedHistoryCount);reportedHistorySection.append(reportedHistoryHeading);
       const reportedHistoryBody=document.createElement("div");reportedHistorySection.append(reportedHistoryBody);historyBrowser.append(reportedHistorySection);
+      const pastReportedHistorySection=document.createElement("details");pastReportedHistorySection.className="history-record-section reported-history past-reported-history";
+      const pastReportedHistoryHeading=document.createElement("summary");pastReportedHistoryHeading.textContent="Past patient-reported medications and supplements";
+      const pastReportedHistoryCount=document.createElement("span");pastReportedHistoryCount.className="history-count";pastReportedHistoryHeading.append(pastReportedHistoryCount);pastReportedHistorySection.append(pastReportedHistoryHeading);
+      const pastReportedHistoryBody=document.createElement("div");pastReportedHistorySection.append(pastReportedHistoryBody);historyBrowser.append(pastReportedHistorySection);
       const missedHistorySection=document.createElement("details");missedHistorySection.className="history-record-section";missedHistorySection.open=true;
       const missedHistoryHeading=document.createElement("summary");missedHistorySection.append(missedHistoryHeading);
       const missedHistoryBody=document.createElement("div");missedHistorySection.append(missedHistoryBody);historyBrowser.prepend(missedHistorySection);
@@ -2397,38 +2408,67 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         missedHistoryHeading.textContent="Missed doses ("+missedEvents.size+")";missedHistoryBody.replaceChildren();
         if(!missedEvents.size){const empty=document.createElement("p");empty.className="history-intro";empty.textContent="No missed doses recorded.";missedHistoryBody.append(empty);return;}
         [...missedEvents].sort((a,b)=>scheduledAtFromKey(b[0])-scheduledAtFromKey(a[0])).forEach(([key,entry])=>{
-          const [date,id]=key.split("|"),med=[...meds,...reported,...archivedReports].find(m=>m.id===id);if(!med)return;
+          const [date,id]=key.split("|"),med=[...meds,...reported,...stoppedReports,...archivedReports].find(m=>m.id===id);if(!med)return;
           const card=document.createElement("article");card.className="history-browser-record missed-history-record";missedHistoryBody.append(card);
           const title=document.createElement("h4");title.textContent=medicationName(med)+" — Missed";card.append(title);
           const line=document.createElement("p");line.textContent="Scheduled "+displayMoment(scheduledAtFromKey(key))+(entry.reason?" · "+entry.reason:"")+" · Patient reported";card.append(line);
           const action=document.createElement("button");action.type="button";action.className="secondary-action";action.textContent="View in calendar";action.onclick=()=>{selectedDay=new Date(date+"T12:00:00");calendarMode="day";showSchedule(null,{kind:"scheduled",key,day:date},true);};card.append(action);
         });
       }
-      function renderReportedHistory(){
-        reportedHistoryCount.textContent=reported.length+" reported item"+(reported.length===1?"":"s");
-        reportedHistoryBody.replaceChildren();
-        const intro=document.createElement("p");intro.className="history-intro";intro.textContent="Entered by you, not issued by the EHR. Linked entries describe your own confirmed instructions; they do not change the source prescription.";reportedHistoryBody.append(intro);
-        if(!reported.length){const empty=document.createElement("p");empty.className="history-intro";empty.textContent="No patient-reported medications or supplements added.";reportedHistoryBody.append(empty);return;}
-        reported.slice().sort((a,b)=>medicationName(a).localeCompare(medicationName(b))).forEach(m=>{
+      function pastReportDoseHistory(m){
+        const versions=[m,...archivedReports.filter(x=>groupId(x)===groupId(m))],byId=new Map(versions.map(x=>[x.id,x])),rows=[];
+        doseEvents.forEach((at,key)=>{const version=byId.get(key.split("|")[1]);if(version)rows.push({at,version,status:"Taken"});});
+        missedEvents.forEach((entry,key)=>{const version=byId.get(key.split("|")[1]);if(version&&!doseEvents.has(key))rows.push({at:scheduledAtFromKey(key),version,status:"Missed",reason:entry.reason});});
+        versions.forEach(version=>{
+          (manualHistory.get(version)||[]).forEach(at=>rows.push({at,version,status:"Taken"}));
+          (prnHistory.get(version)||[]).forEach(at=>rows.push({at,version,status:"Taken"}));
+        });
+        return rows.sort((a,b)=>b.at-a.at);
+      }
+      function pastReportedDoseLabel(m){
+        const d=m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity,route=codeText(d?.route);
+        return [q?.value!=null?String(q.value)+(q.unit||q.code?" "+(q.unit||q.code):" (unit not recorded)"):q?.unit||q?.code||"",route].filter(Boolean).join(" · ")||"Dose not recorded";
+      }
+      function appendPastDoseHistory(parent,m){
+        const records=pastReportDoseHistory(m),title=document.createElement("h4");title.textContent="Recorded dose history ("+records.length+")";parent.append(title);
+        if(!records.length){const note=document.createElement("p");note.className="muted";note.textContent="No doses or missed doses were recorded.";parent.append(note);return;}
+        const list=document.createElement("ul");list.className="past-dose-history";parent.append(list);
+        records.forEach(entry=>{
+          const row=document.createElement("li"),date=document.createElement("strong"),status=document.createElement("span");
+          date.textContent=displayMoment(entry.at);status.textContent=" · "+entry.status+(entry.reason?" — "+entry.reason:"")+" · "+pastReportedDoseLabel(entry.version);
+          row.className=entry.status==="Missed"?"past-dose-missed":"past-dose-taken";row.append(date,status);list.append(row);
+        });
+      }
+      function renderReportedHistoryGroup(rows,body,counter,past=false){
+        counter.textContent=rows.length+" reported item"+(rows.length===1?"":"s");
+        body.replaceChildren();
+        const intro=document.createElement("p");intro.className="history-intro";intro.textContent=past?"Medications you reported no longer taking. Future reminders are stopped; recorded dose history is preserved.":"Entered by you, not issued by the EHR. Linked entries describe your own confirmed instructions; they do not change the source prescription.";body.append(intro);
+        if(!rows.length){const empty=document.createElement("p");empty.className="history-intro";empty.textContent=past?"No past patient-reported medications or supplements.":"No patient-reported medications or supplements added.";body.append(empty);return;}
+        rows.slice().sort((a,b)=>medicationName(a).localeCompare(medicationName(b))).forEach(m=>{
           const source=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):null,review=reportedReview(m);
-          const fold=document.createElement("details");fold.className="history-med-group reported-history-item";reportedHistoryBody.append(fold);
+          const fold=document.createElement("details");fold.className="history-med-group reported-history-item";body.append(fold);
           const heading=document.createElement("summary");heading.textContent=medicationName(m);fold.append(heading);addMedicationHeadingLink(heading,source||m);
           const record=document.createElement("article");record.className="history-browser-record";fold.append(record);
           const line=(tag,txt,cls)=>{const node=document.createElement(tag);node.textContent=txt;if(cls)node.className=cls;record.append(node);return node;};
           line("span",source?"Patient-reported · Linked to "+sourceLabel(source):"Self-entered","reported-history-label");
           if(m.reportedCategory)line("p",m.reportedCategory,"muted");
-          line("p","Patient reports: "+review);
+          line("p",past?"Patient reports: No longer taking · "+displayMoment(m.stoppedAt):"Patient reports: "+review);
           if(source){line("p","Original EHR prescription status: "+statusLabel(source.status),"muted");line("p","Original EHR record remains unchanged.","muted");}
           const d=m.dosageInstruction?.[0],q=d?.doseAndRate?.[0]?.doseQuantity,route=codeText(d?.route);
           if(q?.value!=null||q?.unit||q?.code||route)line("p",[(q?.value!=null||q?.unit||q?.code)?"Reported dose: "+(q?.value!=null?String(q.value)+(q.unit||q.code?" "+(q.unit||q.code):" (unit not recorded)"):(q?.unit||q?.code||"")+" (amount not recorded)"):"",route?"Route: "+route:""].filter(Boolean).join(" · "),"muted");
           const details=m.reportedDetails||{},frequency={daily:"Once daily",twice:"Twice daily",three:"Three times daily",weekly:"Once weekly",manual:"No fixed reminders",interval:details.hours?"Every "+details.hours+" hours"+(details.wakingHours?" while awake":" (around the clock)"):"Interval"}[details.frequency];
-          if(frequency)line("p","Reminder schedule: "+frequency+(details.frequency==="manual"?"":details.start?" · Starts "+details.start:"")+(details.end?" · Ends "+details.end:""),"muted");
+          if(frequency)line("p",(past?"Former reminder schedule: ":"Reminder schedule: ")+frequency+(details.frequency==="manual"?"":details.start?" · Starts "+details.start:"")+(details.end?" · Ends "+details.end:""),"muted");
           if(d?.text&&d.text!=="Patient-selected reminder; detailed instructions not recorded.")line("p","Reported instructions: "+d.text,"muted");
           const flag=source?getReconciliationFlag(source):reportedExternalFlag(m);
           if(flag){if(flag.shareSeverity==="reconcile")fold.classList.add("reconciliation-marked");const box=line("div","",flag.shareSeverity==="possible"?"possible-overlap-flag":"reconciliation-flag");setReconciliationBox(box,flag,false,shareConcernLabel(flag));}
-          const manage=line("button","Review & manage","secondary-action");manage.type="button";manage.setAttribute("aria-label","Review and manage "+medicationName(m)+" patient-reported entry");
-          manage.onclick=()=>{openMedications();if(source){revealMedicationCard(source)?.scrollIntoView({block:"start"});}else{manual.open=true;const fold=medicationSummaryRows.get(m)?.fold;if(fold)fold.open=true;reportRows.get(m)?.scrollIntoView({block:"center"});}};
+          if(past)appendPastDoseHistory(record,m);
+          const manage=line("button",past?"View past medication":"Review & manage","secondary-action");manage.type="button";manage.setAttribute("aria-label","Review "+medicationName(m)+" patient-reported entry");
+          manage.onclick=()=>{openMedications();if(past){revealPastReported(m);return;}if(source){revealMedicationCard(source)?.scrollIntoView({block:"start"});}else{manual.open=true;const fold=medicationSummaryRows.get(m)?.fold;if(fold)fold.open=true;reportRows.get(m)?.scrollIntoView({block:"center"});}};
         });
+      }
+      function renderReportedHistory(){
+        renderReportedHistoryGroup(reported,reportedHistoryBody,reportedHistoryCount);
+        renderReportedHistoryGroup(stoppedReports,pastReportedHistoryBody,pastReportedHistoryCount,true);
       }
       // Rebuild imported sections from the latest reconciliation state when the history is opened.
       // A prescription appears in exactly one imported section; linked patient-reported entries remain separate.
@@ -2452,6 +2492,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       // Local patient-reported schedules are not EHR orders and never modify imported resources.
       const additionalSection=managementSection("Additional Medications and Supplements","manual-entry additional-medications","0 reported items");
       const manual=additionalSection.section;root.insertBefore(manual,historyRoot);
+      const pastReportedSection=managementSection("Past Patient-Reported Medications and Supplements","past-reported-medications","0 reported items");root.insertBefore(pastReportedSection.section,historyBrowser);
+      const pastReportedList=document.createElement("div"),pastReportRows=new Map();pastReportedSection.section.append(pastReportedList);
       const form=document.createElement("form");manual.append(form);
       const entryIntro=document.createElement("p");entryIntro.className="muted";form.append(entryIntro);
       const linkedStatus=new Map(),reviewControls=new Map(),reportRows=new Map(),discrepancyControls=new Map(),cardStatuses=new Map();
@@ -2523,12 +2565,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       }
       function hasDoseRecords(m){return hasScheduledDoseRecords(m)||(manualHistory.get(m)||[]).length>0;}
       function hasAnyDoseHistory(m){return hasDoseRecords(m)||[...missedEvents.keys()].some(key=>key.split("|")[1]===m.id);}
+      function hasReportedHistory(m){return hasAnyDoseHistory(m)||archivedReports.some(x=>groupId(x)===groupId(m)&&hasAnyDoseHistory(x));}
       function validReportId(id){return typeof id==="string"&&/^reported-[a-f0-9-]+$/i.test(id);}
       function groupId(m){return m.reportGroupId||m.id;}
       function relatedActuals(m){
         const source=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):meds.includes(m)?m:null;
         // A linked schedule must still consider administrations recorded before it was created.
-        const versions=[...new Set([m,...(source?[source]:[]),...archivedReports.filter(x=>groupId(x)===groupId(m)||(source&&x.sourceOrderId===source.id))])];
+        const versions=[...new Set([m,...(source?[source]:[]),...[...archivedReports,...stoppedReports].filter(x=>groupId(x)===groupId(m)||(source&&x.sourceOrderId===source.id))])];
         const ids=new Set(versions.map(x=>x.id));
         return [...doseEvents].filter(([key])=>ids.has(key.split("|")[1])).map(([,v])=>v).concat(versions.flatMap(x=>[...(manualHistory.get(x)||[]),...(prnHistory.get(x)||[])]));
       }
@@ -2655,6 +2698,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         refreshLinkedStatus(order);
       }
       function refreshReportedSummary(order){
+        const actions=reportedRowActions.get(order);if(actions)actions.remove.hidden=!!order.sourceOrderId||hasReportedHistory(order);
         const plan=plans.get(order),taking=reviews.get(order)==="Taking",source=order.sourceOrderId?meds.find(m=>m.id===order.sourceOrderId):null;
         const title=awaitingSavedSources||!taking||!plan?"Reminders paused":plan.prn?"Dose tracking only":plan.end&&plan.end<dateKey(new Date())?"Schedule ended":typeof plan.times==="function"&&plan.times().length?"Schedule set":"Reminders paused";
         const externalFlag=reportedExternalFlag(order);
@@ -2695,6 +2739,40 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         additionalSection.counter.textContent=reported.length+" reported item"+(reported.length===1?"":"s");
         const source=m=>m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):null;
         updateSectionWarnings(additionalSection,reported,m=>source(m)?getReconciliationFlag(source(m)):reportedExternalFlag(m),m=>source(m)&&needsAction(source(m)));
+        pastReportedSection.counter.textContent=stoppedReports.length+" reported item"+(stoppedReports.length===1?"":"s");
+        updateSectionWarnings(pastReportedSection,stoppedReports,m=>source(m)?getReconciliationFlag(source(m)):reportedExternalFlag(m),()=>false);
+      }
+      function renderPastReportedManagement(){
+        pastReportedList.replaceChildren();pastReportRows.clear();
+        if(!stoppedReports.length){const empty=document.createElement("p");empty.className="history-intro";empty.textContent="No past patient-reported medications or supplements.";pastReportedList.append(empty);return;}
+        stoppedReports.slice().sort((a,b)=>medicationName(a).localeCompare(medicationName(b))).forEach(m=>{
+          const fold=document.createElement("details");fold.className="history-med-group past-reported-item";pastReportedList.append(fold);pastReportRows.set(m,fold);
+          const heading=document.createElement("summary");heading.textContent=medicationName(m);heading.append(summaryBadge("No longer taking","medication-list-neutral"));fold.append(heading);addMedicationHeadingLink(heading,m);
+          const record=document.createElement("article");record.className="history-browser-record";fold.append(record);
+          const line=txt=>{const p=document.createElement("p");p.textContent=txt;record.append(p);};
+          line(m.reportedCategory||"Patient-reported medication");line("No longer taking · "+displayMoment(m.stoppedAt));line("Future reminders stopped. Recorded dose history is preserved.");
+          line("Reported dose: "+pastReportedDoseLabel(m));
+          if(m.sourceOrderId)line("Patient-reported update only; original EHR prescription unchanged.");
+          const source=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):null,flag=source?getReconciliationFlag(source):reportedExternalFlag(m);
+          if(flag){if(flag.shareSeverity==="reconcile")fold.classList.add("reconciliation-marked");const box=document.createElement("div");box.className=flag.shareSeverity==="possible"?"possible-overlap-flag":"reconciliation-flag";record.append(box);setReconciliationBox(box,flag,false,shareConcernLabel(flag));}
+          appendPastDoseHistory(record,m);
+        });
+      }
+      function revealPastReported(m){
+        pastReportedSection.section.open=true;const fold=pastReportRows.get(m);if(fold){fold.open=true;fold.scrollIntoView({block:"center"});}
+      }
+      function stopReportedMedication(m){
+        if(!reported.includes(m))return;
+        if(!window.confirm("Record that you are no longer taking "+medicationName(m)+"? Future reminders will stop and recorded doses will remain in your history. This records your report only; do not change prescribed treatment based on the app."))return;
+        if(editingReport===m){resetEntry();form.hidden=true;nextActions.hidden=false;}
+        reported.splice(reported.indexOf(m),1);m.stoppedAt=Date.now();stoppedReports.push(m);
+        plans.delete(m);reviews.delete(m);weeklyChanges.delete(m);intervalChanges.delete(m);
+        reportRows.get(m)?.remove();reportRows.delete(m);medicationSummaryRows.delete(m);
+        // A linked EHR record must not automatically resume when its local reminder is stopped.
+        const target=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):null;
+        if(target){reviews.set(target,"Not taking");overlapConfirmations.delete(target);reviewControls.get(target)?.("Not taking");updateLinked(target);}
+        refreshAllCardStatuses();renderPastReportedManagement();persistState();refreshHealthPreviews();revealPastReported(m);
+        setupStatus.textContent=medicationName(m)+" moved to past medications. Future reminders stopped; recorded doses are preserved.";
       }
       function refreshManagedSectionWarnings(order){
         updateSectionWarnings(activeSection,[...activeOrders,...otherOrders],getReconciliationFlag,needsAction);
@@ -2771,7 +2849,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(key==="health"){shareWorkspace.open=true;refreshHealthPreviews();}
         navButtons.forEach((b,k)=>b.setAttribute("aria-current",k===key?"page":"false"));
       }
-      function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=key==="history";if(key==="history")renderPrescriptionHistory();refreshAllCardStatuses();if(key==="history"){renderReportedHistory();renderMissedDoseHistory();}if(key!=="add"&&!supplementTarget&&!editingReport){form.hidden=true;nextActions.hidden=false;}setupStatus.textContent=key==="history"?"":"Review prescriptions and reminder times.";}
+      function openMedications(key="medications"){selectWorkspace(key);dashboard.hidden=true;root.hidden=false;finish.hidden=key==="history";if(key==="history")renderPrescriptionHistory();refreshAllCardStatuses();if(key==="history"){renderReportedHistory();renderMissedDoseHistory();}else if(key==="medications")renderPastReportedManagement();if(key!=="add"&&!supplementTarget&&!editingReport){form.hidden=true;nextActions.hidden=false;}setupStatus.textContent=key==="history"?"":"Review prescriptions and reminder times.";}
       function openAdd(){
         if(!form.hidden&&(supplementTarget||editingReport||name.value.trim())){if(!window.confirm("Leave the unfinished medication entry? Unsaved changes will be discarded."))return;}resetEntry();
         openMedications("add");manual.open=true;form.hidden=false;nextActions.hidden=true;entryIntro.textContent="Enter a new medication or supplement that is not already listed in My Medications.";feedback.textContent="";feedback.className="";manual.scrollIntoView({block:"start"});name.focus();setupStatus.textContent="Choose the type, enter the known instructions and set a schedule.";
@@ -2907,7 +2985,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const itemText=document.createElement("div");itemInfo.append(itemText);
         itemText.textContent=(dose.value?String(n)+(unit.value?" "+unit.value:" (unit not recorded)"):unit.value?unit.value+" (amount not recorded)":"Dose not recorded")+" · "+(f==="manual"?"Record as taken":f==="interval"?(plan.wakingHours?wakingIntervalDescription(plan):"Every "+h+" hours from "+displayMoment(intervalAnchorAt(plan.anchor))+" · around the clock"):times.join(", "));
         const edit=document.createElement("button");edit.type="button";edit.textContent="Edit";edit.setAttribute("aria-label","Edit "+medicationName(m));edit.className="secondary-action";edit.onclick=()=>target?openSupplement(target,linkedStatus.get(target)?.host||manual,profile,m):editManual(m);itemActions.append(edit);
-        const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.className="secondary-action";remove.onclick=()=>{if(hasAnyDoseHistory(m)){window.alert("Recorded dose history exists. This demo does not remove a schedule with recorded history.");return;}if(!window.confirm("Remove this patient-reported demo schedule?"))return;if(editingReport===m){resetEntry();form.hidden=true;nextActions.hidden=false;}reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);reportRows.delete(m);medicationSummaryRows.delete(m);li.remove();updateLinked(target);refreshAdditionalSection();persistState();};itemActions.append(remove);addExternalPrescriptionReview(m,reportBody);list.append(li);reportRows.set(m,li);refreshReportedSummary(m);
+        const stop=document.createElement("button");stop.type="button";stop.textContent="No longer taking";stop.className="secondary-action";stop.onclick=()=>stopReportedMedication(m);itemActions.append(stop);
+        const remove=document.createElement("button");remove.type="button";remove.textContent="Remove entry";remove.className="secondary-action";remove.onclick=()=>{if(m.sourceOrderId||hasReportedHistory(m)){stopReportedMedication(m);return;}if(!window.confirm("Remove this patient-reported demo schedule?"))return;if(editingReport===m){resetEntry();form.hidden=true;nextActions.hidden=false;}reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);reportRows.delete(m);medicationSummaryRows.delete(m);li.remove();updateLinked(target);refreshAdditionalSection();persistState();};itemActions.append(remove);reportedRowActions.set(m,{remove,stop});addExternalPrescriptionReview(m,reportBody);list.append(li);reportRows.set(m,li);refreshReportedSummary(m);
         // Show the relevant date rather than whichever date the user last navigated to.
         const today=dateKey(new Date());
         if(plan.start){
@@ -3241,7 +3320,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!storageEnabled||!storageKey||restoringState||awaitingSavedSources)return;
         try{
           const mapRows=map=>[...map].map(([m,v])=>[m.id,v]);
-          const data={version:1,scope:storageScope,prescriptions:prescriptionFingerprint,updatedAt:Date.now(),routine:{wake:wake.value,bed:bed.value},prefs:{...prefs},reviews:mapRows(reviews),overlapConfirmations:[...overlapConfirmations].filter(overlapScheduleAllowed).map(m=>[m.id,overlapSignature(m)]),overlapLocalSchedules:mapRows(overlapLocalChoices),controls:[...planControls].map(([m,inputs])=>[m.id,inputs.map(i=>i.value)]),reported,archivedReports,discrepancyReports:mapRows(discrepancyReports),doseEvents:[...doseEvents],missedEvents:[...missedEvents],prnHistory:mapRows(prnHistory),manualHistory:mapRows(manualHistory),weeklyChanges:mapRows(weeklyChanges),intervalChanges:mapRows(intervalChanges)};
+          const data={version:1,scope:storageScope,prescriptions:prescriptionFingerprint,updatedAt:Date.now(),routine:{wake:wake.value,bed:bed.value},prefs:{...prefs},reviews:mapRows(reviews),overlapConfirmations:[...overlapConfirmations].filter(overlapScheduleAllowed).map(m=>[m.id,overlapSignature(m)]),overlapLocalSchedules:mapRows(overlapLocalChoices),controls:[...planControls].map(([m,inputs])=>[m.id,inputs.map(i=>i.value)]),reported,stoppedReports,archivedReports,discrepancyReports:mapRows(discrepancyReports),doseEvents:[...doseEvents],missedEvents:[...missedEvents],prnHistory:mapRows(prnHistory),manualHistory:mapRows(manualHistory),weeklyChanges:mapRows(weeklyChanges),intervalChanges:mapRows(intervalChanges)};
           localStorage.setItem(storageKey,JSON.stringify(data));remember.checked=true;saveNotice.textContent="Saved automatically on this browser. Signing out keeps your demo schedule and notes."+(prefs.enabled?"":" Re-enable alerts when ready.");
         }catch(e){storageEnabled=false;remember.checked=false;saveNotice.textContent="Unable to save on this browser. Current changes remain session-only; check browser storage settings.";}
       }
@@ -3287,7 +3366,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const sourceChanged=changed.length>0||removed.length>0;
         restoringState=true;let skipped=0;
         try{
-          const lookup=id=>[...meds.filter(m=>unchanged.has(m.id)),...reported,...archivedReports].find(m=>m.id===id);
+          const lookup=id=>[...meds.filter(m=>unchanged.has(m.id)),...reported,...stoppedReports,...archivedReports].find(m=>m.id===id);
           if(validClock(data.routine?.wake))wake.value=data.routine.wake;if(validClock(data.routine?.bed))bed.value=data.routine.bed;
           const stored=data.prefs||{};
           ["sound","vibrate","prn"].forEach(k=>{if(typeof stored[k]==="boolean")prefs[k]=stored[k];});
@@ -3299,6 +3378,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           for(const row of Array.isArray(data.controls)?data.controls:[]){if(!Array.isArray(row)||row.length!==2)continue;const inputs=planControls.get(lookup(row[0]));if(inputs&&Array.isArray(row[1])&&row[1].length===inputs.length){inputs.forEach((i,j)=>{const v=row[1][j];if(v===""||(i.type==="date"?validDate(v):validClock(v))){i.value=v;i.dispatchEvent(new Event("input",{bubbles:true}));}});}}
           for(const r of Array.isArray(data.reported)?data.reported:[]){
             if(r?.sourceOrderId&&!unchanged.has(r.sourceOrderId)||meds.some(m=>m.id===r?.id)||!restoreReport(r))skipped++;
+          }
+          for(const r of Array.isArray(data.stoppedReports)?data.stoppedReports:[]){
+            // Stopped entries restore as history only, never through the scheduling form.
+            if(!r?.patientReported||!validReportId(r.id)||lookup(r.id)||!validActual(r.stoppedAt)||!r.reportedDetails||!categoryValues.includes(r.reportedCategory)||!Array.isArray(r.dosageInstruction)||meds.some(m=>m.id===r.id)||r.sourceOrderId&&!unchanged.has(r.sourceOrderId)){skipped++;continue;}
+            stoppedReports.push(r);
           }
           for(const r of Array.isArray(data.archivedReports)?data.archivedReports:[]){
             // Archived versions are never scheduled, re-exported as current, or shown in the active list.
@@ -3312,7 +3396,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           for(const row of Array.isArray(data.discrepancyReports)?data.discrepancyReports:[]){if(!Array.isArray(row)||row.length!==2)continue;const m=meds.find(x=>x.id===row[0]&&unchanged.has(x.id)),r=row[1];if(m&&r&&discrepancyTypes.includes(r.type)&&["open","resolved"].includes(r.status)&&typeof r.details==="string"){discrepancyReports.set(m,{type:r.type,details:r.details.slice(0,1000),status:r.status,createdAt:Number.isFinite(r.createdAt)?r.createdAt:Date.now(),updatedAt:Number.isFinite(r.updatedAt)?r.updatedAt:Date.now()});discrepancyControls.get(m)?.();}}
           for(const row of Array.isArray(data.doseEvents)?data.doseEvents:[]){if(!Array.isArray(row)||typeof row[0]!=="string"||!validActual(row[1]))continue;const [date,id,time,...extra]=row[0].split("|"),m=lookup(id);
             const epoch=extra.length===1?Number(extra[0]):NaN,epochDate=new Date(epoch);
-            const validSuffix=extra.length===0||extra.length===1&&(supportedHourlyInterval(plans.get(m)?.intervalHours)||archivedReports.includes(m)&&supportedHourlyInterval(Number(m.reportedDetails?.hours)))&&Number.isSafeInteger(epoch)&&dateKey(epochDate)===date&&clock(epochDate)===time;
+            const validSuffix=extra.length===0||extra.length===1&&(supportedHourlyInterval(plans.get(m)?.intervalHours)||(archivedReports.includes(m)||stoppedReports.includes(m))&&supportedHourlyInterval(Number(m.reportedDetails?.hours)))&&Number.isSafeInteger(epoch)&&dateKey(epochDate)===date&&clock(epochDate)===time;
             if(validSuffix&&validDate(date)&&validClock(time)&&m)doseEvents.set(row[0],row[1]);}
           for(const row of Array.isArray(data.missedEvents)?data.missedEvents:[]){
             if(!Array.isArray(row)||typeof row[0]!=="string"||!row[1]||!validActual(row[1].recordedAt)||doseEvents.has(row[0]))continue;
@@ -3351,7 +3435,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         finally{restoringState=false;restoringReportId=null;resetEntry();form.hidden=true;nextActions.hidden=false;}
       }
       // Open today's schedule only after medication records, controls, and optional saved state are ready.
-      restoreState();refreshAllCardStatuses();selectedDay=new Date();calendarMode="day";showSchedule();
+      restoreState();refreshAllCardStatuses();renderPastReportedManagement();selectedDay=new Date();calendarMode="day";showSchedule();
     }
 
     // Categorize each imported prescription exactly once, prioritizing reconciliation over recorded status.
@@ -3432,7 +3516,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         data.results.forEach(o=>{const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);const match=specs.find(([,cs])=>cs.some(x=>codes.includes(x)));const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));buckets.get(match?match[0]:cats.includes("laboratory")?"Laboratory results":cats.includes("vital-signs")?"Other vital signs":"Other observations").push(o);});
       }
       refreshObservationBuckets();
-      let defs=[["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",()=>getReportedStatements(),x=>codeText(x.medicationCodeableConcept)+" · Patient-reported status: "+x.status+" · "+(x.note||[]).map(n=>n.text).join("; ")],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine]),["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)]];
+      let defs=[["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",()=>getReportedStatements(),x=>codeText(x.medicationCodeableConcept)+" · Patient-reported status: "+x.status+" · "+(x.note||[]).map(n=>n.text).join("; ")],["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine])];
       const categoryType={allergies:"AllergyIntolerance",problems:"Condition",immunizations:"Immunization",results:"Observation"};
       // Availability is evaluated for each source independently. An empty or
       // rejected search in the current EHR must not hide records from another.
@@ -3499,7 +3583,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           document.getElementById("share-status").textContent="Measurement history updated. Create a new QR to share this selection; previous links are unchanged.";
         };
       });
-      const historyNote=document.createElement("p");historyNote.className="muted";historyNote.textContent="Limits only measurements (vital signs, laboratory results and other observations), per test or measurement type. Applies to this preview and the next QR. Allergies, conditions, prescriptions, patient-reported medications and supplements, and vaccinations are not limited.";historyField.append(historyNote);left.append(historyField);
+      const historyNote=document.createElement("p");historyNote.className="muted";historyNote.textContent="Applies only to the measurement categories below, per test or measurement type, in the preview and next QR code.";historyField.append(historyNote);
       const shareSelection=document.createElement("p");shareSelection.className="muted";shareHost.append(shareSelection);
       const shareLabel=document.createElement("label");shareLabel.className="choice-inline";
       const includeReconciliation=document.createElement("input");includeReconciliation.type="checkbox";includeReconciliation.checked=true;includeReconciliation.disabled=true;
@@ -3557,19 +3641,25 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(defs.some(([n,key])=>key==="results"&&selected.has(n)))shareSelection.textContent+=" Measurement history: "+measurementHistoryLabel(measurementHistory)+".";
         if(!includeReconciliation.disabled&&!includeReconciliation.checked)shareSelection.textContent+=" Reconciliation concerns remain visible above but will not be included in the QR summary.";
       }
-      function button(t,fn){const b=document.createElement("button");b.type="button";b.textContent=t;b.className="secondary-action";b.onclick=fn;left.append(b);}
+      function button(t,fn,parent=left){const b=document.createElement("button");b.type="button";b.textContent=t;b.className="secondary-action";b.onclick=fn;parent.append(b);}
       button("Select all",()=>{defs.filter(selectable).forEach(([n])=>selected.add(n));draw();});
       button("Clear",()=>{selected.clear();draw();});
-      defs.forEach(d=>{const [n]=d,l=document.createElement("label"),i=document.createElement("input"),label=document.createElement("span");l.className="choice-inline";i.type="checkbox";l.append(i,label);left.append(l);controls.set(n,{input:i,label});i.onchange=()=>{if(i.disabled)return;if(i.checked)selected.add(n);else selected.delete(n);draw();};});
-      const shortcuts=[
-        ["medications & supplements",["Imported prescriptions","Patient-reported medications and supplements"]],
-        ["height, weight & BMI",specs.slice(0,3).map(([n])=>n)],
-        ["vital signs",specs.slice(3).map(([n])=>n).concat("Other vital signs")]
-      ];
-      shortcuts.forEach(([name,names])=>{
+      const clinicalGroup=document.createElement("div");clinicalGroup.className="health-record-categories";left.append(clinicalGroup);
+      const clinicalHeading=document.createElement("h4");clinicalHeading.textContent="Health records — all available";clinicalGroup.append(clinicalHeading);
+      function categoryChoice(d,parent){
+        const [n]=d,l=document.createElement("label"),i=document.createElement("input"),label=document.createElement("span");l.className="choice-inline";i.type="checkbox";l.append(i,label);parent.append(l);controls.set(n,{input:i,label});i.onchange=()=>{if(i.disabled)return;if(i.checked)selected.add(n);else selected.delete(n);draw();};
+      }
+      defs.filter(d=>d[1]!=="results").forEach(d=>categoryChoice(d,clinicalGroup));
+      function shortcut(name,names,parent){
         const available=()=>defs.filter(d=>names.includes(d[0])&&selectable(d));
-        if(available().length)button("Select "+name,()=>{available().forEach(d=>selected.add(d[0]));draw();});
-      });
+        if(available().length)button("Select "+name,()=>{available().forEach(d=>selected.add(d[0]));draw();},parent);
+      }
+      shortcut("medications & supplements",["Imported prescriptions","Patient-reported medications and supplements"],clinicalGroup);
+      const measurementGroup=document.createElement("section");measurementGroup.className="measurement-categories";left.append(measurementGroup);
+      const measurementHeading=document.createElement("h4");measurementHeading.textContent="Measurements and test results";measurementGroup.append(measurementHeading,historyField);
+      defs.filter(d=>d[1]==="results").forEach(d=>categoryChoice(d,measurementGroup));
+      shortcut("height, weight & BMI",specs.slice(0,3).map(([n])=>n),measurementGroup);
+      shortcut("vital signs",specs.slice(3).map(([n])=>n).concat("Other vital signs"),measurementGroup);
       includeReconciliation.onchange=draw;
       button("Refresh preview",()=>{
         draw();

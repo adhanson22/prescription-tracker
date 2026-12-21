@@ -362,15 +362,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     .imported-prescription-list>li.reconciliation-marked .imported-prescription-meta{color:#9c241e}
       .preview-refresh-feedback{margin:8px 0;padding:8px 10px;border:1px solid #b9dacf;border-radius:7px;background:#eff8f3;color:#245b49;font-size:.84rem;line-height:1.45}
     .health-completeness-note{padding:9px 11px;border:1px solid #d5e2dd;border-radius:7px;background:#f2f6f4;color:#405c53;font-size:.86rem;line-height:1.45;margin:0 0 12px}
-    /* Demo-only visual privacy screen; it does not authenticate a patient. */
-    html.demo-privacy-locked main > :not(.app-header):not(.safety-caption):not(#demo-privacy-screen){display:none!important}
-    #demo-privacy-screen{max-width:560px;margin:44px auto;padding:clamp(20px,4vw,36px);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);text-align:center}
-    #demo-privacy-screen h2{font-size:clamp(1.4rem,3vw,1.8rem);margin:0 0 12px}
-    .demo-lock-status{padding:12px 14px;margin:18px 0;border:1px solid #cbd8d4;border-radius:9px;background:#f1f5f3;color:#455b53;font-weight:650}
-    .demo-lock-status[data-enabled="true"]{background:#e4f4eb;border-color:#a4cdb6;color:#155d39}
-    .demo-lock-notice{padding:12px 14px;background:#fff4e5;border:1px solid #d19b59;border-radius:9px;color:#713b0c;font-weight:650}
-    .demo-lock-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px}
-    #demo-lock-limit{font-size:.84rem;color:var(--muted);margin:16px 0 0;line-height:1.5}
   </style>
 </head>
 <body>
@@ -419,22 +410,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       <p id="connection-problem-message" role="alert"></p>
       <div class="connection-actions"><button type="button" id="recover-source">Reconnect the previous patient</button><button type="button" id="start-fresh" class="secondary-action">Clear session and start again</button></div>
     </section>
-    <section id="demo-privacy-screen" hidden aria-labelledby="demo-lock-heading">
-      <h2 id="demo-lock-heading">Demo privacy screen</h2>
-      <p>Your medication schedule and health information are hidden.</p>
-      <p id="demo-lock-status" class="demo-lock-status" role="status" aria-live="polite"></p>
-      <p id="demo-lock-notice" class="demo-lock-notice" role="status" aria-live="polite" hidden></p>
-      <p class="muted">Keep this page open. Browser and device settings may suppress reminders; closed-app alerts are not supported.</p>
-      <div class="demo-lock-actions">
-        <button id="demo-unlock" type="button">Unlock demo screen</button>
-        <button id="demo-lock-sign-out" class="secondary-action" type="button">Sign out &amp; stop reminders</button>
-      </div>
-      <p id="demo-lock-limit"><strong>Synthetic data only.</strong> This is a visual privacy screen, not authentication. Anyone with access to this tab can unlock it. Do not use it to protect real patient information.</p>
-    </section>
     <section id="record" hidden><div class="portal-shell"><nav id="portal-nav" aria-label="Patient navigation"></nav><div class="portal-main">
       <header class="patient-panel">
         <div class="patient-context"><div class="patient-avatar" aria-hidden="true" id="patient-avatar">P</div><div><h2>Patient</h2><p id="identity"></p><p id="source" class="muted"></p></div></div>
-        <div class="patient-actions"><div id="portal-top"></div><button id="demo-privacy-lock" type="button" class="secondary-action" title="Hide the demo health information while this page continues running">Lock screen</button><button id="reset-setup" type="button" class="secondary-action">Reset demo</button><a href="./" id="sign-out">Sign out</a></div>
+        <div class="patient-actions"><div id="portal-top"></div><button id="reset-setup" type="button" class="secondary-action">Reset demo</button><a href="./" id="sign-out">Sign out</a></div>
       </header>
 
       <p id="reminder-banner" class="reminder-banner" role="status" hidden></p>
@@ -486,39 +465,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     var selectedShareData = () => null;
     // Opt-in, synthetic-only per-profile browser storage is separate from SMART OAuth.
     let flushDemoState=()=>{}, disposeDemoManager=()=>{}, restoredDemo=false;
-    let demoPrivacyLocked=false, demoReminderState=()=>({enabled:false,browser:false});
-    const demoLockMessage="A medication reminder is available. Unlock the demo screen to review your schedule.";
-    function refreshDemoPrivacyStatus(){
-      const status=document.getElementById("demo-lock-status"),state=demoReminderState();
-      status.dataset.enabled=String(state.enabled);
-      const message=state.enabled
-        ? "Reminders enabled for this open page. "+(state.browser?"Browser notifications enabled.":"Browser notifications are not enabled.")
-        : "Reminders are paused or not enabled. Unlock the screen and review Alert Center.";
-      if(status.textContent!==message)status.textContent=message;
-    }
-    function setDemoPrivacyLock(locked){
-      const record=document.getElementById("record"),screen=document.getElementById("demo-privacy-screen"),notice=document.getElementById("demo-lock-notice");
-      if(locked&&(record.hidden||demoPrivacyLocked))return;
-      demoPrivacyLocked=locked;
-      document.documentElement.classList.toggle("demo-privacy-locked",locked);
-      record.inert=locked;
-      screen.hidden=!locked;
-      notice.hidden=true;notice.textContent="";
-      const banner=document.getElementById("reminder-banner");
-      if(banner){banner.hidden=true;banner.textContent="";}
-      if(locked){
-        refreshDemoPrivacyStatus();
-        document.getElementById("demo-unlock").focus();
-        screen.scrollIntoView({block:"start"});
-      }else if(!record.hidden){
-        document.getElementById("demo-privacy-lock").focus();
-      }
-    }
-    document.getElementById("demo-privacy-lock").addEventListener("click",()=>{
-      // Deliberately preserve the in-memory schedule and reminder timer; no authentication or data storage changes.
-      setDemoPrivacyLock(true);
-    });
-    document.getElementById("demo-unlock").addEventListener("click",()=>setDemoPrivacyLock(false));
     window.addEventListener?.("pagehide",()=>flushDemoState());
     const stableJSON=value=>JSON.stringify(value,(_key,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
     // Keep the full saved snapshot, but ignore nonclinical server bookkeeping when
@@ -751,7 +697,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       location.href = "./";
     }
     document.getElementById("sign-out").addEventListener("click",signOutDemo);
-    document.getElementById("demo-lock-sign-out").addEventListener("click",signOutDemo);
 
     document.getElementById("share").addEventListener("click", function () {
       if(!summary)return;
@@ -1110,13 +1055,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const storageKey=storageScope?"med-manager-v2-demo-setup-1:"+encodeURIComponent(storageScope):null;
       const prescriptionFingerprint=stableJSON(meds.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id))));
       const savePanel=document.createElement("section");savePanel.className="save-demo-panel";root.append(savePanel);
-      const saveTitle=document.createElement("h3");saveTitle.textContent="Remember my fictional demo setup";savePanel.append(saveTitle);
-      const saveLabel=document.createElement("label");saveLabel.className="choice-inline";const remember=document.createElement("input");remember.type="checkbox";saveLabel.append(remember,document.createTextNode("Save my synthetic setup on this browser"));savePanel.append(saveLabel);
-      const saveDescription=document.createElement("p");saveDescription.className="muted";saveDescription.textContent="Optional. Saves entered medications, schedules, review choices, local discrepancy reports, recorded doses and preferences for this fictional patient and source set. No login tokens are saved here. Browser storage is not private clinical storage; never enter real patient data. Use Reset demo on a shared device.";savePanel.append(saveDescription);
+      const saveTitle=document.createElement("h3");saveTitle.textContent="Save medication schedule";savePanel.append(saveTitle);
+      const saveLabel=document.createElement("label");saveLabel.className="choice-inline";const remember=document.createElement("input");remember.type="checkbox";saveLabel.append(remember,document.createTextNode("Save this fictional schedule on this browser (optional)"));savePanel.append(saveLabel);
+      const saveDescription=document.createElement("p");saveDescription.className="muted";saveDescription.textContent="Demo only: saves your fictional medications, schedule, dose history, review choices, discrepancy reports and alert preferences on this browser. Reconnect the same fictional patient and EHR sources to restore. No login tokens are saved in this setup. Never save real patient data or use a shared device.";savePanel.append(saveDescription);
+      const productionNote=document.createElement("p");productionNote.className="muted";productionNote.textContent="Planned production version: schedules and dose history would be stored in a protected application database linked to a securely authenticated patient account. Not implemented in this demo.";savePanel.append(productionNote);
       const saveNotice=document.createElement("p");saveNotice.setAttribute("role","status");saveNotice.textContent="Not saved. Your changes last for this session only.";savePanel.append(saveNotice);
       const forget=document.createElement("button");forget.type="button";forget.className="secondary-action";forget.textContent="Forget saved setup";savePanel.append(forget);
       let storageEnabled=false,storageBlocked=false,restoringState=false,restoringReportId=null;
-      function eraseSaved(){if(storageKey){try{localStorage.removeItem(storageKey);}catch(e){saveNotice.textContent="Browser storage unavailable; saved data could not be cleared.";return false;}}storageEnabled=false;storageBlocked=false;remember.checked=false;saveNotice.textContent="Saved setup cleared. Current changes are session-only.";return true;}
+      function eraseSaved(){if(storageKey){try{localStorage.removeItem(storageKey);}catch(e){saveNotice.textContent="Browser storage unavailable; saved data could not be cleared.";return false;}}storageEnabled=false;storageBlocked=false;remember.checked=false;saveNotice.textContent="Saved schedule removed from this browser. Your current session remains open.";return true;}
       forget.onclick=()=>{if(window.confirm("Forget the locally saved fictional setup? This does not change imported records or the current in-memory setup."))eraseSaved();};
       // Export local patient reports as FHIR statements, never as clinician-issued orders.
       function reportedReview(m){return (m.sourceOrderId?reviews.get(meds.find(x=>x.id===m.sourceOrderId)):reviews.get(m))||"Not reviewed";}
@@ -1298,31 +1244,25 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         try{notes.forEach(([frequency,delay,duration])=>{const o=audio.createOscillator(),g=audio.createGain(),start=now+delay;o.type="sine";o.frequency.value=frequency;o.connect(g);g.connect(audio.destination);g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(.30*prefs.volume/100,start+.025);g.gain.exponentialRampToValueAtTime(.001,start+duration);o.start(start);o.stop(start+duration+.02);});return true;}catch(e){console.warn("Audio unavailable",e);return false;}
       }
       const sent=new Set();let audio,notificationTimer,entrySource;
-      demoReminderState=()=>({enabled:!!(prefs.enabled&&notificationTimer&&entrySource),browser:!!(prefs.browser&&typeof Notification!=="undefined"&&Notification.permission==="granted")});
       disposeDemoManager=()=>{
         if(notificationTimer)clearInterval(notificationTimer);notificationTimer=null;entrySource=null;
         if(audio?.close)audio.close().catch(()=>{});
         const banner=document.getElementById("reminder-banner");if(banner){banner.hidden=true;banner.textContent="";}
-        const notice=document.getElementById("demo-lock-notice");notice.hidden=true;notice.textContent="";
-        demoReminderState=()=>({enabled:false,browser:false});refreshDemoPrivacyStatus();
       };
       function deliver(message,quiet=false){
-        const silent=quiet&&prefs.night!=="sound",body=demoPrivacyLocked?demoLockMessage:message;
+        const silent=quiet&&prefs.night!=="sound";
+        // Browser/OS notifications never expose patient identity or medication details.
+        const body=message==="Test medication reminder — synthetic demo."?message:"A medication reminder is available. Open My Medication Manager to review.";
         if(prefs.browser&&typeof Notification!=="undefined"&&Notification.permission==="granted"){
           try{new Notification("Medication Manager — demo",{body,silent:true});}catch(e){console.warn("Browser notification unavailable",e);}
         }
         if(prefs.sound&&!silent)playTone();
         if(prefs.vibrate&&(!quiet||prefs.night!=="silent")&&navigator.vibrate)navigator.vibrate([200,100,200]);
         const banner=document.getElementById("reminder-banner");
-        if(demoPrivacyLocked){
-          // Do not display medication or patient details while the visual privacy screen is active.
-          if(banner){banner.hidden=true;banner.textContent="";}
-          const notice=document.getElementById("demo-lock-notice");notice.hidden=false;notice.textContent=body;
-        }else if(banner){banner.hidden=false;banner.textContent=body;}
+        if(banner){banner.hidden=false;banner.textContent=message;}
       }
       function tick(){
-        if(demoPrivacyLocked)refreshDemoPrivacyStatus();
-        if(!dashboard.isConnected){clearInterval(notificationTimer);notificationTimer=null;entrySource=null;refreshDemoPrivacyStatus();return;}
+        if(!dashboard.isConnected){clearInterval(notificationTimer);notificationTimer=null;entrySource=null;return;}
         if(!prefs.enabled||!entrySource)return;
         const now=Date.now(),day=new Date(now);
         [shift(day,-1),day,shift(day,1)].flatMap(d=>entrySource(d).map(e=>({e,d}))).forEach(({e,d})=>{
@@ -1454,7 +1394,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           return out.sort((a,b)=>(a.dueAt??a.at??new Date(date+"T"+a.time).getTime())-(b.dueAt??b.at??new Date(date+"T"+b.time).getTime()));
         }
         entrySource=entries;if(!notificationTimer)notificationTimer=setInterval(tick,10000);
-        refreshDemoPrivacyStatus();
         // Standard Sunday–Saturday calendar week containing the selected local date.
         const start=calendarMode==="week"?shift(selectedDay,-selectedDay.getDay()):selectedDay;
         const days=Array.from({length:calendarMode==="week"?7:1},(_,i)=>shift(start,i));
@@ -2659,7 +2598,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       remember.onchange=()=>{
         if(remember.checked){
           if(storageBlocked&&!window.confirm("Replace the previous saved synthetic setup with the currently imported prescriptions and local choices?")){remember.checked=false;return;}
-          if(!window.confirm("Save fictional demo medications and dose history on this browser? Do not enable this for real patient data or on a shared device.")){remember.checked=false;return;}
+          if(!window.confirm("Save this fictional medication schedule and dose history on this browser? This is for the demo only, not for real patient information or shared devices.")){remember.checked=false;return;}
           storageEnabled=true;storageBlocked=false;persistState();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));
         }else{if(window.confirm("Turn off saving and remove the saved fictional setup from this browser? Current session entries will remain.")){eraseSaved();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));}else remember.checked=true;}
       };
@@ -2736,7 +2675,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             const count=(n,s)=>n+" "+s+(n===1?"":"s");
             const affected=[...changed.map(m=>medicationName(m)+" (changed)"),...removed.map(m=>medicationName(m)+" (no longer returned)")];
             const changes=[changed.length?count(changed.length,"changed prescription"):null,removed.length?(removed.length+" prescription"+(removed.length===1?"":"s")+" no longer returned"):null,added.length?count(added.length,"new prescription"):null,skipped?count(skipped,"saved entry")+" held back":null].filter(Boolean).join("; ");
-            saveNotice.textContent="Restored eligible unchanged schedules and saved entries. "+(changes?changes+". ":"")+(affected.length?"Review: "+affected.join(", ")+". ":"")+"Affected old schedules were not reactivated. The earlier saved setup is preserved; you can review and explicitly replace it when ready.";
+            saveNotice.textContent="Unchanged schedules restored. "+(changes?changes+". ":"")+(affected.length?"Review: "+affected.join(", ")+". ":"")+"Reminders for affected records were not restored. Your previous setup is kept until you review the medications and approve saving the updated schedule.";
           }else saveNotice.textContent="Saved fictional setup restored. "+(added.length?added.length+" new prescription"+(added.length===1?" needs":"s need")+" review. ":"")+"Re-enable reminders in Alert Center to resume alerts.";
           setupStatus.textContent=saveNotice.textContent;
         }catch(e){storageEnabled=false;storageBlocked=true;remember.checked=false;prefs.enabled=false;reviews.clear();overlapConfirmations.clear();for(const m of meds){reviewControls.get(m)?.("Not reviewed");updateLinked(m);}saveNotice.textContent="Saved setup could not be fully restored. All reminders remain paused; review before using this demo.";}

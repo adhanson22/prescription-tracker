@@ -217,6 +217,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .import-source-line{display:block;font-size:.83rem;line-height:1.4;color:#245a4d}
 .import-source-line.warning{color:#85480f}
 .import-source-total{font-size:.78rem;color:var(--muted)}
+#connect-another-record{margin:8px 0 0;max-width:100%;min-height:40px;text-align:left;font-size:.85rem;white-space:normal}
+.patient-context>div:last-child{min-width:0}
 .import-feedback{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:12px 15px;margin:0 0 12px;border:1px solid #a8ccba;border-radius:10px;background:#edf8f1;color:#1d5942}
 .import-feedback.warning{border-color:#dbb982;background:#fff5e6;color:#824515}
 .import-feedback strong{display:block;font-size:.95rem}.import-feedback p{margin:3px 0;font-size:.87rem}
@@ -433,13 +435,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     </section>
 
     <section id="connection-problem" hidden aria-labelledby="connection-problem-heading">
-      <h2 id="connection-problem-heading">Health records were not linked</h2>
+      <h2 id="connection-problem-heading">Import unsuccessful — records not linked</h2>
       <p id="connection-problem-message" role="alert"></p>
       <div class="connection-actions"><button type="button" id="recover-source">Reconnect the previous patient</button><button type="button" id="start-fresh" class="secondary-action">Clear session and start again</button></div>
     </section>
     <section id="record" hidden><div class="portal-shell"><nav id="portal-nav" aria-label="Patient navigation"></nav><div class="portal-main">
       <header class="patient-panel">
-        <div class="patient-context"><div class="patient-avatar" aria-hidden="true" id="patient-avatar">P</div><div><h2>Patient</h2><p id="identity"></p><div id="source" class="muted" aria-label="Imported health record sources"></div></div></div>
+        <div class="patient-context"><div class="patient-avatar" aria-hidden="true" id="patient-avatar">P</div><div><h2>Patient</h2><p id="identity"></p><div id="source" class="muted" aria-label="Imported health record sources"></div><button type="button" id="connect-another-record" class="secondary-action" aria-controls="connections-details">Connect another health record</button></div></div>
         <div class="patient-actions"><div id="portal-top"></div><button id="reset-setup" type="button" class="secondary-action">Reset demo</button><a href="./" id="sign-out">Sign out</a></div>
       </header>
 
@@ -481,7 +483,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       </div></div>
     </section>
 
-    <p id="error" class="error" hidden></p>
+    <p id="error" class="error" role="alert" hidden></p>
   </main>
   <script>
     var params = new URLSearchParams(location.search);
@@ -624,7 +626,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!confirm("Import health records from "+sourceTitle(kind)+" for the same fictional patient? Review your medication schedule after importing. Saved demo choices are retained; unsaved changes may reset. Synthetic data only."))return;
         flushDemoState();writeLinked(activeSources,currentImport.kind,true,kind);
         location.href=url;
-      }catch(error){const notice=document.getElementById("connections-notice");notice.classList.add("connection-error");notice.setAttribute("role","alert");notice.textContent="Could not start the connection. "+(error.message||String(error));}
+      }catch(error){const notice=document.getElementById("connections-notice");notice.classList.add("connection-error");notice.setAttribute("role","alert");notice.textContent="Connection unsuccessful. Please try again. "+(error.message||String(error));}
     }
     function sourceOf(m){return sourceMetadata.get(m)||null;}
     function sourceLabel(m){return m.patientReported?(m.reportedSourceLabel?"Patient reported · linked to "+m.reportedSourceLabel:"Patient reported"):sourceOf(m)?.label||"Imported FHIR order";}
@@ -701,8 +703,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       for(const src of activeSources){
         const card=document.createElement("article");card.className="connection-card";
         const info=document.createElement("div"),title=document.createElement("strong"),detail=document.createElement("p"),stamp=document.createElement("p");
-        title.textContent=sourceTitle(src.kind);detail.textContent=src.medications.length+" prescription record"+(src.medications.length===1?"":"s")+" returned · "+src.results.length+" observations · "+(src.kind===currentImport.kind?"Current authorized import":"Earlier imported snapshot")+(sourceHasLimitations(src)?" · Some information may be incomplete":" · Imported successfully");
-        stamp.textContent="Imported "+new Date(src.importedAt).toLocaleString();info.append(title,detail,stamp);
+        title.textContent=sourceTitle(src.kind);detail.textContent=src.medications.length+" prescription record"+(src.medications.length===1?"":"s")+" returned · "+src.results.length+" observations · "+(src.kind===currentImport.kind?"Current authorized import":"Earlier imported snapshot");
+        const status=document.createElement("span");status.className="import-source-line"+(sourceHasLimitations(src)?" warning":"");status.textContent=importStatusText(sourceHasLimitations(src));
+        stamp.textContent="Imported "+new Date(src.importedAt).toLocaleString();info.append(title,status,detail,stamp);
         if(Object.keys(src.errors||{}).length){const failure=document.createElement("p");failure.className="connection-error";failure.textContent=healthFailureOverview(src.errors);info.append(failure);}
         if(Object.keys(src.warnings||{}).length){const warning=document.createElement("p");warning.textContent="Search warning: "+Object.keys(src.warnings).map(clinicalCategoryLabel).join(", ")+". Returned information may be incomplete.";info.append(warning);}
         card.append(info);
@@ -911,24 +914,26 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     }
 
     function sourceHasLimitations(src){return !!src.medicationWarning||Object.keys(src.errors||{}).length>0||Object.keys(src.warnings||{}).length>0;}
+    function importStatusText(limited){return limited?"Import successful. Some health information may be incomplete.":"Import successful";}
     function exactOrderGroupingKey(m){return JSON.stringify([sourceOf(m)?.kind||"",m.medicationCodeableConcept||m.medicationReference||{id:m.id},m.dosageInstruction||[],m.authoredOn||""]);}
     function importFeedbackDetails(sources,medications,mode,message){
       const names=sources.map(src=>sourceTitle(src.kind)).join(" and ");
       const count=medications.length,overlaps=potentialOverlapGroups(medications,exactOrderGroupingKey).length;
       const limited=sources.some(sourceHasLimitations);
       const detail=names+" · "+count+" prescription record"+(count===1?"":"s")+" returned"+(overlaps?" · "+overlaps+" potential medication overlap"+(overlaps===1?"":"s"):"")+".";
-      return {warning:mode==="warning"||limited,title:mode==="warning"?"Health record sources need attention":limited?"Health records imported — some information may be incomplete":"Health records imported successfully",detail:detail+(message?" "+message:"")+(limited?" Review retrieval limitations in My Connected Health Records.":"")};
+      return {warning:mode==="warning"||limited,title:mode==="warning"?"Health record sources need attention":importStatusText(limited),detail:detail+(message?" "+message:"")+(limited?" See My Connected Health Records for details.":"")};
     }
     function renderImportFeedback(data,mode,message){
       const source=document.getElementById("source");source.replaceChildren();
       for(const src of data.clinicalImports){
         const line=document.createElement("span"),limited=sourceHasLimitations(src);
         line.className="import-source-line"+(limited?" warning":"");
-        line.textContent=(limited?"! ":"✓ ")+sourceTitle(src.kind)+" — "+(limited?"Imported with limitations":"Imported successfully");
+        line.textContent=(limited?"! ":"✓ ")+sourceTitle(src.kind)+" — "+importStatusText(limited);
         source.append(line);
       }
       const total=document.createElement("span");total.className="import-source-total";
       total.textContent=data.clinicalImports.length+" health record source"+(data.clinicalImports.length===1?"":"s")+" · "+data.medications.length+" prescription record"+(data.medications.length===1?"":"s")+" returned"+(data.multi?" · Earlier import is a snapshot":"");source.append(total);
+      document.getElementById("connect-another-record").textContent=data.clinicalImports.length<2?"Connect another health record":"Manage connected health records";
       const feedback=importFeedbackDetails(data.clinicalImports,data.medications,mode,message),box=document.getElementById("import-feedback");
       box.classList.toggle("warning",feedback.warning);document.getElementById("import-feedback-title").textContent=feedback.title;document.getElementById("import-feedback-detail").textContent=feedback.detail;
       document.getElementById("continue-import").onclick=()=>{box.hidden=true;document.getElementById("portal-nav")?.querySelector('[aria-current="page"]')?.focus();};box.hidden=false;
@@ -2435,6 +2440,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const collapse=document.createElement("button");collapse.type="button";collapse.className="portal-collapse";collapse.textContent="☰";collapse.setAttribute("aria-label","Toggle navigation");collapse.setAttribute("aria-expanded","true");collapse.onclick=()=>{const shell=portalNav.parentElement;const closed=shell.classList.toggle("nav-collapsed");collapse.setAttribute("aria-expanded",String(!closed));};portalNav.append(collapse);
       const links=[["schedule","▦","Today's Schedule",()=>{selectedDay=new Date();calendarMode="day";finish.click();}],["medications","▤","My Medications",()=>openMedications()],["add","+","Add Medication",openAdd],["alerts","♢","Alert Center",()=>{showSchedule();selectWorkspace("alerts");const s=dashboard.querySelector(".notification-settings");s.hidden=false;s.scrollIntoView({block:"start"});}],["history","◷","Medication History",()=>{openMedications("history");historyBrowser.scrollIntoView({block:"start"});}],["connections","↔","My Connected Health Records",()=>selectWorkspace("connections")],["health","♡","My Health Information – SMART Health Link",()=>selectWorkspace("health")]];
       links.forEach(([key,icon,label,fn])=>{const b=document.createElement("button");b.type="button";b.title=label;b.setAttribute("aria-label",label);const glyph=document.createElement("span");glyph.className="nav-glyph";glyph.textContent=icon;glyph.setAttribute("aria-hidden","true");const t=document.createElement("span");t.className="nav-label";t.textContent=label;b.append(glyph,t);b.onclick=fn;portalNav.append(b);navButtons.set(key,b);});
+      document.getElementById("connect-another-record").onclick=()=>{navButtons.get("connections")?.click();const heading=connectionsWorkspace.querySelector("summary");heading?.focus();connectionsWorkspace.scrollIntoView({block:"start"});};
       const topAdd=document.createElement("button");topAdd.type="button";topAdd.textContent="+ Add Medication";topAdd.onclick=openAdd;portalTop.append(topAdd);selectWorkspace("medications");form.hidden=true;
 
 
@@ -3582,7 +3588,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     function showError(error) {
       var node = document.getElementById("error");
       node.hidden = false;
-      node.textContent = (error && error.message) || String(error);
+      node.textContent = "Import unsuccessful. Please reconnect. "+((error && error.message) || String(error));
     }
   </script>
 </body>

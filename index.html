@@ -144,6 +144,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 #daily-schedule button.medication-review-notice{display:block;width:100%;text-align:left;margin:12px 0;padding:10px 12px;min-height:44px;color:#8d371b;background:#fff5e9;border:1px solid #efd8be;border-left:4px solid #bf7746;border-radius:8px;font-weight:650}
 #daily-schedule button.medication-review-notice:hover{background:#ffecd7;color:#773018;border-color:#bf7746}
 .medication-review-notice .review-notice-action{text-decoration:underline;text-underline-offset:2px}
+#daily-schedule button.medication-review-notice.reconciliation-notice{color:#922e2a;background:#fff1f0;border-color:#d9a29e;border-left-color:#ae3932}
+#daily-schedule button.medication-review-notice.reconciliation-notice:hover{color:#782421;background:#fce5e3;border-color:#ae3932}
 .duplicate-group{border:1px solid #e0bda1;border-radius:13px;background:#fffaf4;padding:13px}
 .reconcile-option{border-radius:8px;border:1px solid #d7e5de;background:#fbfdfc;padding:8px 10px!important}.reconcile-option:has(input:checked){background:var(--teal-soft);border-color:#7dbbad}
 .reconcile-mark{border-color:#a8c6b9!important}.reconcile-option input:checked+.reconcile-mark{background:var(--teal)!important;border-color:var(--teal)!important}
@@ -1542,12 +1544,28 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         });
       }
       function currentConfirmed(){if(awaitingSavedSources)return [];return [...meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&!historical(m)&&reviews.get(m)==="Taking"&&(overlapMembers.has(m)?overlapScheduleAllowed(m):discrepancyReports.get(m)?.status!=="open")),...reported.filter(m=>reviews.get(m)==="Taking"&&!overlapMembers.has(meds.find(order=>order.id===m.sourceOrderId)))];}
-      function appendMedicationReviewNotice(message){
-        const notice=document.createElement("button");notice.type="button";notice.className="issue-warning medication-review-notice";
+      function appendMedicationReviewNotice(message,{reconciliation=false,reviewedOnly=false}={}){
+        const notice=document.createElement("button");notice.type="button";notice.className="issue-warning medication-review-notice"+(reconciliation?" reconciliation-notice":"");
         notice.append(document.createTextNode(message+" — "));
-        const action=document.createElement("span");action.className="review-notice-action";action.textContent="Review in My Medications";notice.append(action);
+        const action=document.createElement("span");action.className="review-notice-action";action.textContent=reviewedOnly?"View in My Medications":"Review in My Medications";notice.append(action);
         notice.onclick=()=>{openMedications();document.getElementById("manager-heading")?.scrollIntoView({block:"start"});};
         dashboard.append(notice);
+      }
+      // A patient's review and locally recorded discrepancy do not mean that the
+      // clinician has reconciled the source prescription or received the report.
+      function scheduleReviewNotice(reviewRecords){
+        const records=[...reviewRecords],reportedByStatus=new Map();
+        const pending=records.filter(m=>{
+          const status=reviews.get(m),report=discrepancyReports.get(m);
+          if(report?.status==="open"&&["Not taking","Unsure"].includes(status)){reportedByStatus.set(status,(reportedByStatus.get(status)||0)+1);return false;}
+          return true;
+        });
+        const parts=[];
+        if(pending.length)parts.push(pending.length+" prescription record"+(pending.length===1?" needs":"s need")+" review");
+        for(const [status,count] of reportedByStatus)parts.push(count+" prescription"+(count===1?"":"s")+" reviewed · Discrepancy reported (not sent) · "+status);
+        const overlaps=new Set(records.map(m=>overlapMembers.get(m)).filter(Boolean)).size;
+        if(overlaps)parts.push(overlaps+" potential medication overlap"+(overlaps===1?"":"s"));
+        return {parts,reconciliation:records.some(m=>discrepancyReports.get(m)?.status==="open"||getReconciliationFlag(m)?.shareSeverity==="reconcile"),reviewedOnly:reportedByStatus.size>0&&!pending.length};
       }
       function showSchedule(focusOccurrenceKey=null){
         persistState();selectWorkspace("schedule");dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
@@ -1611,15 +1629,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const openDiscrepancies=[...discrepancyReports].filter(([,r])=>r.status==="open");
         const paused=meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&(!historical(m)||recordedTreatmentEnded(m))&&(needsAction(m)||discrepancyReports.get(m)?.status==="open"||reviews.get(m)==="Unsure"||!reviews.has(m)||reviews.get(m)==="Taking"&&!plans.has(m)));
         const reviewRecords=new Set([...paused,...discrepancies,...openDiscrepancies.map(([m])=>m)]);
-        const reviewCount=reviewRecords.size,overlapCount=new Set([...reviewRecords].map(m=>overlapMembers.get(m)).filter(Boolean)).size;
-        const noticeParts=[];
-        if(reviewCount)noticeParts.push(reviewCount+" prescription record"+(reviewCount===1?" needs":"s need")+" review"+(overlapCount?" · "+overlapCount+" potential medication overlap"+(overlapCount===1?"":"s"):""));
+        const reviewNotice=scheduleReviewNotice(reviewRecords),noticeParts=reviewNotice.parts;
         if(storageBlocked&&!awaitingSavedSources)noticeParts.push("Saved schedule was not fully restored");
         const savedLine=add(dashboard,"div","","schedule-save-line");
         add(savedLine,"span",awaitingSavedSources?reconnectSavedMessage:storageEnabled?(restoredDemo?"✓ Saved schedule restored on this browser.":"✓ Your demo schedule is saved on this browser.")+(prefs.enabled?"":" Enable alerts in Alert Center when ready."):storageBlocked?"Your previous saved setup is preserved.":"This schedule is not saved yet.");
         if(awaitingSavedSources)btn(savedLine,"Reconnect health record",()=>selectWorkspace("connections"));
         else if(!storageEnabled)btn(savedLine,storageBlocked?"Review saved schedule":"Save demo schedule",()=>{if(storageBlocked){openMedications();savePanel.scrollIntoView({block:"start"});remember.focus();}else{remember.click();if(storageEnabled)showSchedule();}});
-        if(noticeParts.length)appendMedicationReviewNotice(noticeParts.join(". "));
+        if(noticeParts.length)appendMedicationReviewNotice(noticeParts.join(" · "),{reconciliation:reviewNotice.reconciliation,reviewedOnly:reviewNotice.reviewedOnly&&!storageBlocked});
         const now=Date.now();
         function entries(day){
           const date=dateKey(day),out=[];

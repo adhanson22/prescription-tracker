@@ -2310,6 +2310,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const ui=cardStatuses.get(m);if(ui){ui.reconciliationArea=area;ui.reconciliationHeading=actionHeading;}
         const summaryLine=el(area,"p","","muted");summaryLine.setAttribute("role","status");
         const actionFeedback=el(area,"p","","reconciliation-feedback");actionFeedback.hidden=true;actionFeedback.setAttribute("role","status");actionFeedback.setAttribute("tabindex","-1");
+        function showProviderNextAction(node,status){
+          const next=document.createElement("strong");
+          next.textContent="NOT SENT. Contact your physician or chosen healthcare provider directly for clarification. Verify the recipient and use their approved communication channel.";
+          node.replaceChildren(document.createTextNode(status+" "),next);
+        }
         const actions=el(area,"div","","reconciliation-buttons");
         const reportPanel=el(area,"div","","discrepancy-panel");reportPanel.hidden=true;
         const contactPanel=el(area,"div","","discrepancy-panel");contactPanel.hidden=true;
@@ -2326,7 +2331,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           if(!discrepancyTypes.includes(issue.value)){reportFeedback.textContent="Select the type of discrepancy.";return;}
           const old=discrepancyReports.get(m);discrepancyReports.set(m,{type:issue.value,details:details.value.trim().slice(0,1000),status:"open",createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()});
           if(overlapConfirmations.delete(m))scheduleFeedback="";refreshReport();persistState();refreshAllCardStatuses();reportPanel.hidden=true;contactPanel.hidden=true;reportFeedback.textContent="";
-          actionFeedback.textContent="Discrepancy saved "+(storageEnabled?"on this browser":"for this session")+". Nothing was sent. Prepare a message for the prescribing provider below, or choose another provider.";
+          showProviderNextAction(actionFeedback,"Discrepancy saved "+(storageEnabled?"on this browser":"for this session")+". You can prepare a draft below.");
           actionFeedback.hidden=false;actionFeedback.focus();
         });
         const resolveReport=button(reportPanel,"Mark as resolved locally",()=>{
@@ -2335,7 +2340,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           discrepancyReports.set(m,{...report,status:"resolved",updatedAt:Date.now()});if(!reported.some(x=>x.sourceOrderId===m.id)){reviews.delete(m);reviewControls.get(m)?.("Not reviewed");overlapMembers.get(m)?.forEach(order=>overlapConfirmations.delete(order));scheduleFeedback="";}refreshReport();persistState();refreshAllCardStatuses();reportPanel.hidden=true;contactPanel.hidden=true;reportFeedback.textContent="";actionFeedback.textContent="Discrepancy marked resolved locally. The source record is unchanged; no provider was notified.";actionFeedback.hidden=false;actionFeedback.focus();
         });
         el(contactPanel,"h4","Prepare a message for your chosen provider");
-        el(contactPanel,"p","You can choose the original prescriber or the provider who currently manages your care, even in another country. This creates a draft only; it does not send a message.","muted");
+        el(contactPanel,"p","You can choose the original prescriber or the provider who currently manages your care, even in another country. This creates a draft only.","muted");
+        el(el(contactPanel,"p",""),"strong","You must contact your healthcare provider directly. This app does not send messages.");
         const requesterDisplay=typeof m.requester?.display==="string"?m.requester.display.trim().slice(0,160):"";
         const requesterRef=String(m.requester?.reference||m.requester?.type||"");
         const prescriberName=requesterDisplay&&/(?:^|\/)(?:Practitioner|PractitionerRole)(?:\/|$)/.test(requesterRef)?requesterDisplay:"";
@@ -2371,14 +2377,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           if(!recipientTypes.includes(recipient.value)){contactFeedback.textContent="Choose the intended recipient before preparing the message.";return;}
           if(!verify.checked){contactFeedback.textContent="Verify the intended provider before preparing the message.";return;}
           if(!message.value.trim()){contactFeedback.textContent="Enter a clarification message.";return;}
-          prepared=true;copy.disabled=false;contactFeedback.textContent="Draft prepared for "+recipient.value+(organization.value.trim()?" — "+organization.value.trim():"")+(country.value.trim()?" ("+country.value.trim()+")":"")+". NOT sent. Verify the actual recipient and use their approved communication channel.";
+          prepared=true;copy.disabled=false;showProviderNextAction(contactFeedback,"Draft prepared for "+recipient.value+(organization.value.trim()?" — "+organization.value.trim():"")+(country.value.trim()?" ("+country.value.trim()+")":"")+".");
         });
         const copy=button(contactPanel,"Copy draft for my provider",async()=>{
           if(!prepared||!verify.checked||!recipientTypes.includes(recipient.value))return;
           if(!message.value.trim()){contactFeedback.textContent="Enter a clarification message before copying the draft.";return;}
           const text="Intended recipient: "+recipient.value+(organization.value.trim()?" — "+organization.value.trim():"")+(country.value.trim()?" ("+country.value.trim()+")":"")+"\n\n"+message.value.trim();
-          try{if(!navigator.clipboard?.writeText)throw new Error("Clipboard unavailable");await navigator.clipboard.writeText(text);contactFeedback.textContent="Draft copied to your clipboard. NOT sent; use your chosen provider's approved communication channel.";}
-          catch(e){message.focus();message.select?.();contactFeedback.textContent="Automatic copying is unavailable. Select and copy the draft text manually; nothing has been sent.";}
+          try{if(!navigator.clipboard?.writeText)throw new Error("Clipboard unavailable");await navigator.clipboard.writeText(text);showProviderNextAction(contactFeedback,"Draft copied to your clipboard.");}
+          catch(e){message.focus();message.select?.();showProviderNextAction(contactFeedback,"Automatic copying is unavailable. Select and copy the draft text manually.");}
         });copy.disabled=true;
         function refreshReport(){
           const report=discrepancyReports.get(m);reportButton.textContent=report?"View / update discrepancy":"Report a discrepancy";

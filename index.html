@@ -518,7 +518,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     var refreshHealthPreviews = () => {};
     var selectedShareData = () => null;
     // Opt-in, synthetic-only per-profile browser storage is separate from SMART OAuth.
-    let flushDemoState=()=>{}, disposeDemoManager=()=>{}, restoredDemo=false;
+    let flushDemoState=()=>{}, confirmLeavingDemo=()=>true, disposeDemoManager=()=>{}, restoredDemo=false;
     window.addEventListener?.("pagehide",()=>flushDemoState());
     const stableJSON=value=>JSON.stringify(value,(_key,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
     // Keep the full saved snapshot, but ignore nonclinical server bookkeeping when
@@ -580,6 +580,28 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const keys=new Set(relatedSavedSetups(scope,storage).map(entry=>entry.key));
       if(scope)keys.add(DEMO_SETUP_PREFIX+encodeURIComponent(scope));
       keys.forEach(key=>storage.removeItem(key));
+    }
+    // When a verified second source is added, the existing single-source IDs
+    // become namespaced. Translate only the already authorized patient's saved
+    // source IDs, preserving local report IDs, history, and other source data.
+    function expandSavedSingleSource(data,oldRows,newScope){
+      if(oldRows.length!==1||data?.version!==1||data.scope!==JSON.stringify(oldRows))return null;
+      let rows,orders;try{rows=JSON.parse(newScope);orders=JSON.parse(data.prescriptions);}catch(_){return null;}
+      if(!Array.isArray(rows)||rows.length!==2||!rows.some(row=>stableJSON(row)===stableJSON(oldRows[0]))||!Array.isArray(orders))return null;
+      const kind=oldRows[0][0],idMap=new Map();
+      for(const order of orders){if(order?.resourceType!=="MedicationRequest"||typeof order.id!=="string"||!order.id||idMap.has(order.id))return null;idMap.set(order.id,kind+"-"+encodeURIComponent(order.id));}
+      // Clone the snapshot; the older single-source saved setup remains intact.
+      const migrated=JSON.parse(JSON.stringify(data)),id=v=>idMap.get(v)||v;
+      const eventKey=k=>{if(typeof k!=="string")return k;const parts=k.split("|");if(parts.length>=3)parts[1]=id(parts[1]);return parts.join("|");};
+      const mapRows=(key,transform=(v)=>v)=>{if(Array.isArray(migrated[key]))migrated[key]=migrated[key].map(row=>Array.isArray(row)&&row.length===2?[id(row[0]),transform(row[1])]:row);};
+      migrated.scope=newScope;migrated.prescriptions=stableJSON(orders.map(order=>({...order,id:id(order.id)})));
+      for(const key of ["reviews","controls","discrepancyReports","overlapLocalSchedules","prnHistory","manualHistory"])mapRows(key);
+      mapRows("overlapConfirmations",v=>Array.isArray(v)?v.map(id):v);
+      for(const key of ["reported","stoppedReports","archivedReports"])if(Array.isArray(migrated[key]))migrated[key]=migrated[key].map(r=>r?.sourceOrderId?{...r,sourceOrderId:id(r.sourceOrderId)}:r);
+      for(const key of ["doseEvents","missedEvents"])if(Array.isArray(migrated[key]))migrated[key]=migrated[key].map(row=>Array.isArray(row)&&row.length===2?[eventKey(row[0]),row[1]]:row);
+      mapRows("weeklyChanges",v=>v&&typeof v==="object"?{...v,key:eventKey(v.key)}:v);
+      mapRows("intervalChanges",v=>Array.isArray(v)?v.map(ch=>ch&&typeof ch==="object"?{...ch,key:eventKey(ch.key)}:ch):v);
+      return migrated;
     }
     function demoStorageScope(){
       if(!activeSources.length||!activeSources.every(src=>["smart","epic"].includes(src.kind)&&typeof src.patient?.id==="string"))return null;
@@ -648,6 +670,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       try{
         const url=connectionUrl(kind,base);
         if(!confirm("Import health records from "+sourceTitle(kind)+" for the same fictional patient? Review your medication schedule after importing. Saved demo choices are retained; unsaved changes may reset. Synthetic data only."))return;
+        if(!confirmLeavingDemo("connect another health record"))return;
         flushDemoState();writeLinked(activeSources,currentImport.kind,true,kind);
         location.href=url;
       }catch(error){const notice=document.getElementById("connections-notice");notice.classList.add("connection-error");notice.setAttribute("role","alert");notice.textContent="Connection unsuccessful. Please try again. "+(error.message||String(error));}
@@ -785,6 +808,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 
     function signOutDemo(event){
       event.preventDefault();
+      if(!confirmLeavingDemo("sign out"))return;
       flushDemoState();disposeDemoManager();sessionStorage.clear();
       if(linkedExpiryTimer)clearTimeout(linkedExpiryTimer);
       location.href = "./";
@@ -1336,7 +1360,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 
     // Keeps demo decisions and administration events in memory for this signed-in patient only.
     function renderManager(meds) {
-      disposeDemoManager();restoredDemo=false;flushDemoState=()=>{};
+      disposeDemoManager();restoredDemo=false;flushDemoState=()=>{};confirmLeavingDemo=()=>true;
       const root=document.getElementById("manager");
       root.classList.remove("add-only","history-only");root.replaceChildren();
       document.getElementById("review-summary")?.remove();
@@ -1368,14 +1392,14 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       // This cannot replace production authentication, authorization, or protected data storage.
       const storageScope=demoStorageScope();
       const storageKey=storageScope?DEMO_SETUP_PREFIX+encodeURIComponent(storageScope):null;
-      let missingSavedSources=[];try{missingSavedSources=[...new Set(relatedSavedSetups(storageScope).flatMap(entry=>entry.missing))];}catch(_){}
+      let relatedSetups=[],missingSavedSources=[];try{relatedSetups=relatedSavedSetups(storageScope);missingSavedSources=[...new Set(relatedSetups.flatMap(entry=>entry.missing))];}catch(_){}
       const awaitingSavedSources=missingSavedSources.length>0;
       const reconnectSavedMessage=awaitingSavedSources?"Saved schedule found. Reconnect "+missingSavedSources.map(sourceTitle).join(" and ")+" for the same fictional patient to restore your combined schedule and notes.":"";
       const prescriptionFingerprint=stableJSON(meds.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id))));
       const savePanel=document.createElement("section");savePanel.className="save-demo-panel";root.append(savePanel);
       const saveTitle=document.createElement("h3");saveTitle.textContent="Save medication schedule";savePanel.append(saveTitle);
       const saveLabel=document.createElement("label");saveLabel.className="choice-inline";const remember=document.createElement("input");remember.type="checkbox";saveLabel.append(remember,document.createTextNode("Remember my demo schedule on this browser"));savePanel.append(saveLabel);
-      const saveDescription=document.createElement("p");saveDescription.className="muted";saveDescription.textContent="Optional, synthetic data only. Turn on once to automatically save your fictional medications, schedule, dose history, review choices, discrepancy notes and alert preferences. Signing out does not delete them. Reconnect the same fictional patient and sources to restore unchanged records. Use Reset demo to start over. No login tokens are saved. Never use real patient data or a shared device.";savePanel.append(saveDescription);
+      const saveDescription=document.createElement("p");saveDescription.className="muted";saveDescription.textContent="Optional, synthetic data only. Turn on once to automatically save your fictional medications, schedule, dose history, review choices, discrepancy notes and alert preferences. Signing out does not delete them. Reconnect the same fictional patient and sources to restore unchanged records. We will ask before you sign out with unsaved medication changes. Use Reset demo to start over. No login tokens are saved. Never use real patient data or a shared device.";savePanel.append(saveDescription);
       const productionNote=document.createElement("p");productionNote.className="muted";productionNote.textContent="Planned production version: schedules and dose history would be stored in a protected application database linked to a securely authenticated patient account. Not implemented in this demo.";savePanel.append(productionNote);
       const saveNotice=document.createElement("p");saveNotice.setAttribute("role","status");saveNotice.textContent=awaitingSavedSources?reconnectSavedMessage:"Not saved. Turn on saving to keep this schedule after signing out.";savePanel.append(saveNotice);
       let storageEnabled=false,storageBlocked=false,restoringState=false,restoringReportId=null;
@@ -3066,7 +3090,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const organization=input(contactPanel,"Provider or organization (optional; fictional)");organization.maxLength=160;
         const country=input(contactPanel,"Country or location (optional; fictional)");country.maxLength=100;
         const message=input(contactPanel,"Clarification message (editable; fictional)","textarea");message.rows=6;message.maxLength=3000;
-        const verify=input(contactPanel,"I verified that this is the provider or organization I intend to contact","checkbox");verify.parentElement.className="recipient-confirm";
+        const verify=input(contactPanel,"I verified that this is the provider or organization I intend to contact","checkbox");verify.parentElement.className="recipient-confirm";verify.parentElement.prepend(verify);
         const contactFeedback=el(contactPanel,"p","");contactFeedback.setAttribute("role","status");
         let prepared=false;
         function openContact(usePrescriber){
@@ -3340,14 +3364,30 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           localStorage.setItem(storageKey,JSON.stringify(data));remember.checked=true;saveNotice.textContent="Saved automatically on this browser. Signing out keeps your demo schedule and notes."+(prefs.enabled?"":" Re-enable alerts when ready.");
         }catch(e){storageEnabled=false;remember.checked=false;saveNotice.textContent="Unable to save on this browser. Current changes remain session-only; check browser storage settings.";}
       }
+      function requestDemoSaving(){
+        if(!storageKey||awaitingSavedSources)return false;
+        const message=storageBlocked?"Some earlier prescriptions or saved entries need review. Save the currently reviewed demo setup on this browser and replace the saved setup for these connected sources? Entries held back may not be included. Synthetic data only; never use real patient information or shared devices.":"Save this fictional medication schedule, entered medications, notes and dose history on this browser? Future changes will save automatically. This is for the demo only, not for real patient information or shared devices.";
+        if(!window.confirm(message))return false;
+        const wasBlocked=storageBlocked;storageEnabled=true;storageBlocked=false;persistState();
+        if(!storageEnabled)storageBlocked=wasBlocked;
+        return storageEnabled;
+      }
+      // A sign-out or additional authorization must not silently discard local
+      // edits when the browser-saving option is off or needs renewed approval.
+      confirmLeavingDemo=action=>{
+        if(storageEnabled){persistState();if(storageEnabled)return true;}
+        const hasLocalSetup=reviews.size||reported.length||stoppedReports.length||archivedReports.length||discrepancyReports.size||doseEvents.size||missedEvents.size||prnHistory.size||manualHistory.size;
+        if(!hasLocalSetup)return true;
+        if(storageKey&&!awaitingSavedSources&&requestDemoSaving())return true;
+        return window.confirm("Continue to "+action+" without saving your current demo changes? They may be lost. Select Cancel to return to the app. Any earlier saved setup remains on this browser.");
+      };
       flushDemoState=persistState;
       remember.disabled=!storageKey||awaitingSavedSources;
       remember.onchange=()=>{
         if(remember.checked){
-          if(storageBlocked&&!window.confirm("Replace the previous saved synthetic setup with the currently imported prescriptions and local choices?")){remember.checked=false;return;}
-          if(!window.confirm("Save this fictional medication schedule and dose history on this browser? This is for the demo only, not for real patient information or shared devices.")){remember.checked=false;return;}
-          storageEnabled=true;storageBlocked=false;persistState();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));
-        }else{if(window.confirm("Turn off saving and remove the saved fictional setup from this browser? Current session entries will remain.")){eraseSaved();overlapUI.forEach((_,order)=>refreshOverlapComparison(order));}else remember.checked=true;}
+          if(!requestDemoSaving()){remember.checked=false;return;}
+          overlapUI.forEach((_,order)=>refreshOverlapComparison(order));
+        }else{if(window.confirm("Turn off saving and remove saved setups for these fictional records from this browser? Current session entries will remain.")){if(!eraseSaved(true))remember.checked=storageEnabled;overlapUI.forEach((_,order)=>refreshOverlapComparison(order));}else remember.checked=true;}
       };
       root.onchange=()=>{refreshAllCardStatuses();persistState();};
       root.oninput=e=>{if(e.target===wake||e.target===bed||[...planControls.values()].some(inputs=>inputs.includes(e.target))){refreshAllCardStatuses();persistState();}};
@@ -3374,6 +3414,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!storageKey)return;
         if(awaitingSavedSources){storageBlocked=true;remember.checked=false;saveNotice.textContent=reconnectSavedMessage;return;}
         let data;try{data=JSON.parse(localStorage.getItem(storageKey)||"null");}catch(e){saveNotice.textContent="Browser storage is unavailable. Changes are session-only.";return;}
+        if(!data){
+          // No exact two-source setup yet: carry forward a previously opted-in
+          // single-source setup only when one unambiguous exact subset matches.
+          const candidates=relatedSetups.filter(entry=>entry.key!==storageKey&&entry.rows.length===1&&!entry.missing.length);
+          if(candidates.length>1){storageBlocked=true;saveNotice.textContent="Separate saved setups exist for both fictional sources. They have been preserved. Review combined medications before saving a new combined schedule.";return;}
+          if(candidates.length===1){
+            const candidate=candidates[0];
+            try{data=expandSavedSingleSource(JSON.parse(localStorage.getItem(candidate.key)||"null"),candidate.rows,storageScope);}catch(_){}
+            if(!data){storageBlocked=true;saveNotice.textContent="An earlier saved setup could not be matched safely. It remains on this browser. Review medications before saving the combined schedule.";return;}
+          }
+        }
         if(!data)return;
         if(data.version!==1||data.scope!==storageScope){storageBlocked=true;saveNotice.textContent="This saved setup could not be matched to the same fictional patient and connected sources. No previous schedule was activated.";return;}
         const comparison=compareSavedPrescriptionSet(data.prescriptions,meds);
@@ -3392,6 +3443,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           // On a new visit, require the patient to re-enable reminders and unlock audio.
           prefs.enabled=false;prefs.browser=stored.browser===true&&typeof Notification!=="undefined"&&Notification.permission==="granted";
           for(const row of Array.isArray(data.controls)?data.controls:[]){if(!Array.isArray(row)||row.length!==2)continue;const inputs=planControls.get(lookup(row[0]));if(inputs&&Array.isArray(row[1])&&row[1].length===inputs.length){inputs.forEach((i,j)=>{const v=row[1][j];if(v===""||(i.type==="date"?validDate(v):validClock(v))){i.value=v;i.dispatchEvent(new Event("input",{bubbles:true}));}});}}
+          // Linked schedule validation may depend on the earlier current-use
+          // choice for another prescription. Restore imported reviews first.
+          for(const row of Array.isArray(data.reviews)?data.reviews:[]){if(!Array.isArray(row)||!reviewValues.includes(row[1]))continue;const m=meds.find(x=>x.id===row[0]&&unchanged.has(x.id));if(m)reviews.set(m,row[1]);}
           for(const r of Array.isArray(data.reported)?data.reported:[]){
             if(r?.sourceOrderId&&!unchanged.has(r.sourceOrderId)||meds.some(m=>m.id===r?.id)||!restoreReport(r))skipped++;
           }

@@ -1178,7 +1178,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const end=treatmentEndDate(m),start=datePart(t.boundsPeriod?.start);
       const instant=value=>typeof value==="string"&&value.includes("T")&&Number.isFinite(Date.parse(value))?Date.parse(value):undefined;
       const limited=t.count!=null||t.countMax!=null||!!t.boundsDuration||!!t.boundsRange||/\b(?:for\s+\d+\s*(?:days?|weeks?|months?)|until finished)\b/i.test(written);
-      return {frequencies,times,start,end,written,directPatientReminder:true,requiresEnd:!!limited&&!end,effectiveFrom:instant(t.boundsPeriod?.start),effectiveUntil:instant(t.boundsPeriod?.end)};
+      return {frequencies,times,start,end,written,directPatientReminder:true,reviewCourseLimit:!!limited&&!end,effectiveFrom:instant(t.boundsPeriod?.start),effectiveUntil:instant(t.boundsPeriod?.end)};
     }
     function overlapManualPlan(m,choice){
       const p=overlapPatientReminderProfile(m);
@@ -1188,7 +1188,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const start=choice.start;
       if(typeof start!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(start)||calendarDate(...start.split("-"))!==start||p.start&&start<p.start||p.end&&start>p.end)return null;
       const chosenEnd=choice.end||null;
-      if(p.requiresEnd&&!chosenEnd||chosenEnd&&(typeof chosenEnd!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(chosenEnd)||calendarDate(...chosenEnd.split("-"))!==chosenEnd||chosenEnd<start||p.end&&chosenEnd>p.end))return null;
+      if(chosenEnd&&(typeof chosenEnd!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(chosenEnd)||calendarDate(...chosenEnd.split("-"))!==chosenEnd||chosenEnd<start||p.end&&chosenEnd>p.end))return null;
       const end=chosenEnd||p.end;
       if(end&&end<todayKey())return null;
       return {overlapLocal:true,prescribedClockTimes:false,start,end,effectiveFrom:p.effectiveFrom,effectiveUntil:p.effectiveUntil,times:()=>times.slice()};
@@ -1923,7 +1923,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const reason=overlapReviewBlockReason(order);if(reason)return reason;
         if(!overlapUI.get(order)?.local)return overlapBlockReason(order);
         const choice=overlapChoiceFromUI(order);
-        if(!overlapManualPlan(order,choice))return overlapUI.get(order)?.local?.profile.requiresEnd?"Choose the confirmed frequency, reminder time(s), and treatment end date.":"Choose the confirmed frequency and all reminder times.";
+        if(!overlapManualPlan(order,choice))return "Choose the confirmed frequency and reminder time(s). If entering an end date, use a valid date within the recorded treatment period.";
         if(hasDoseRecords(order)&&stableJSON(choice)!==stableJSON(overlapLocalChoices.get(order))){const existing=plans.get(order);if(!existing?.overlapFixed||choice.times.join(",")!==existing.times().slice().sort().join(","))return "This prescription has recorded dose history. Review that history before changing its schedule.";}
         return "";
       }
@@ -1956,8 +1956,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(overlapSetupReason(order))return;
         const choice=overlapUI.get(order)?.local?overlapChoiceFromUI(order):null;
         const uncertain=overlapMembers.get(order).some(m=>m!==order&&reviews.get(m)!=="Not taking");
+        const courseConfirmation=choice&&!choice.end&&overlapUI.get(order)?.local?.profile.reviewCourseLimit?"The imported record lists a possible course limit but no exact end date. Confirm that your clinician or pharmacist has clarified that an ongoing reminder without a specified stop date is appropriate. Otherwise, cancel and enter the confirmed end date. ":"";
         const confirmation=ingredientReviewGroup(order)||uncertain||choice?
-          "Confirm that your clinician or pharmacist has clarified the exact medication, strength, dose and timing you follow, and that this ONE reminder schedule is appropriate. "+(choice&&!["order","original-order","reflex-order","filler-order","instance-order"].includes(order.intent)?"The imported record does not establish a confirmed prescription order; rely only on your independently confirmed instructions. ":"")+(uncertain?"Other records marked Unsure or not yet reviewed remain unresolved and unscheduled. ":"")+"Do not change treatment based on this comparison. This creates a local reminder only; the source prescription and reconciliation concern remain unchanged.":
+          "Confirm that your clinician or pharmacist has clarified the exact medication, strength, dose and timing you follow, and that this ONE reminder schedule is appropriate. "+(choice&&!["order","original-order","reflex-order","filler-order","instance-order"].includes(order.intent)?"The imported record does not establish a confirmed prescription order; rely only on your independently confirmed instructions. ":"")+(uncertain?"Other records marked Unsure or not yet reviewed remain unresolved and unscheduled. ":"")+courseConfirmation+"Do not change treatment based on this comparison. This creates a local reminder only; the source prescription and reconciliation concern remain unchanged.":
           "Confirm that this is the ONE prescription you currently follow and that its recorded dose, timing and treatment dates match your current prescription label or clinician-confirmed instructions. This only sets reminders in your local demo; it does not resolve the EHR discrepancy or change your treatment.";
         if(!window.confirm(confirmation)||overlapSetupReason(order))return;
         if(choice){const plan=overlapManualPlan(order,choice);if(!plan)return;overlapLocalChoices.set(order,choice);plans.set(order,plan);}
@@ -2965,7 +2966,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             for(const f of profile.frequencies){const option=document.createElement("option");option.value=f;option.textContent=({daily:"Once daily",twice:"Twice daily",three:"Three times daily"})[f];frequency.append(option);}
             const labels=[],inputs=[];
             for(let i=0;i<3;i++){const label=document.createElement("label");label.textContent="Reminder time"+(profile.frequencies.length===1&&profile.frequencies[0]==="daily"?"":" "+(i+1))+" ";const input=document.createElement("input");input.type="time";if(profile.times.length){input.value=profile.times[i]||"";input.readOnly=true;}label.append(input);box.append(label);labels.push(label);inputs.push(input);input.oninput=()=>refreshOverlapComparison(m);}
-            const endLabel=document.createElement("label");endLabel.textContent=profile.requiresEnd?"Confirmed treatment end date (required) ":"Reminder end date (optional) ";const end=document.createElement("input");end.type="date";end.min=todayKey();if(profile.end)end.max=profile.end;endLabel.append(end);box.append(endLabel);end.oninput=()=>refreshOverlapComparison(m);
+            const endLabel=document.createElement("label");endLabel.textContent="Reminder end date (optional) ";const end=document.createElement("input");end.type="date";end.min=todayKey();if(profile.end)end.max=profile.end;endLabel.append(end);box.append(endLabel);end.oninput=()=>refreshOverlapComparison(m);
+            if(profile.reviewCourseLimit){const courseNote=document.createElement("p");courseNote.className="muted";courseNote.textContent="The source lists a possible treatment limit without an exact end date. Leave blank only if your clinician has confirmed ongoing use without a specified end date; stop reminders when treatment ends.";box.append(courseNote);}
             const feedback=document.createElement("p");feedback.className="muted";feedback.setAttribute("role","status");box.append(feedback);
             const submit=document.createElement("button");submit.type="button";submit.className="overlap-schedule";submit.textContent="Add reminder to calendar";submit.onclick=()=>confirmOverlapSchedule(m);box.append(submit);
             frequency.onchange=()=>refreshOverlapComparison(m);

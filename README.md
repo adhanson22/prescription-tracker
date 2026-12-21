@@ -1,31 +1,38 @@
-# SMART Patient App
+# My Medication Manager — V3 synthetic demonstration
 
-A patient-facing SMART on FHIR app for GitHub Pages. The patient signs in against the SMART Health IT R4 sandbox. The app builds an International Patient Summary from that record and can create a SMART Health Link for it.
+V3 is a development branch for independent fictional patient profiles and same-browser medication schedules. **V2 remains the deployed HL7 presentation version.** Do not switch GitHub Pages to V3 until a staging deployment and end-to-end testing have been completed.
+
+## Demo access and persistence
+
+- Open `index.html`, select one of the listed fictional patients, and use the prefilled demo access code. This is a simulated account selector, **not authentication**.
+- A new profile opens an empty medication calendar. Check the optional saving box to retain the fictional setup on the current browser, or enable saving later in My Medications.
+- Select **Connect a health record** to authorize the corresponding test patient through SMART Health IT or Epic MyChart. Confirm the source patient ID and full date of birth. The app rejects mismatched profile names/records and mismatched medication subjects. Never use real patient data.
+- Confirm current medication instructions before scheduling. Sign out and reopen the same demo profile to restore eligible schedules and dose history without repeating EHR authorization. Re-enable reminders in Alert Center.
+- Each imported prescription retains its source and import date. Successful refreshes compare records against the prior saved setup and hold affected choices for review; an updated review snapshot survives reopening the account. Failed connections leave the previous saved snapshot available.
+- Non-medication EHR results are not persisted. To refresh clinical information or generate a SMART Health Link, authorize the EHR again. A fresh multi-source summary may require refreshing both sources.
+- **Forget selected demo setup** deletes that fictional profile's saved browser data only. V3 uses different storage keys from V2.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | App home and OAuth redirect target. Shows an International Patient Summary and can create a SMART Health Link. |
-| `launch.html` | Patient standalone launch. Calls `FHIR.oauth2.authorize()`. |
+| `index.html` | Demo profile selector, local calendar, medication review, connection management and SMART OAuth redirect target. |
+| `launch.html` | Existing standalone SMART on FHIR authorization. |
 | `health.html` | Static hosting smoke check. |
-| `.nojekyll` | Serves the files as-is on GitHub Pages. |
-| `README.md` | Publishing instructions and how to sign in. |
+| `.nojekyll` | Serves static files as-is on GitHub Pages. |
 
-## Publish and verify
+## Deployment and test plan
 
-1. Put these files, including `.nojekyll`, at the root of a GitHub project repository and push them to `main`.
-2. In **Settings → Pages → Build and deployment**, select **Deploy from a branch**, then **main** and **/(root)**. Save.
-3. After deployment, open `launch.html` and sign in as a patient. The app opens `index.html` and shows the summary sections. **Create health link** encrypts the summary, hosts it on the public [SHL demo API](https://api.vaxx.link), and shows a QR code you can scan right away.
+The existing Epic client and relative `index.html` redirect URI are unchanged. A separate staging URL must be registered with Epic before testing the Epic authorization callback there. See [SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html) and [GitHub Pages configuration](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
-| Page | Default GitHub Pages URL |
-| --- | --- |
-| App, after sign-in | `https://<owner>.github.io/<repo>/` |
-| Health check | `https://<owner>.github.io/<repo>/health.html` |
-| Patient sign-in | `https://<owner>.github.io/<repo>/launch.html` |
+1. Open a demo profile with saving enabled; manually add a synthetic medication or connect a matching sandbox patient.
+2. Confirm a schedule, sign out, and reopen the same profile without EHR sign-in. Verify the calendar and dose history; enable reminders again if desired.
+3. Open a different demo profile and verify its calendar is separate.
+4. Try connecting a mismatched sandbox patient; confirm no unrelated records are attached.
+5. Refresh a changed prescription or introduce an overlap; verify affected reminders are held while unrelated confirmed schedules remain available.
+6. Sign out and reopen after a changed import; verify the earlier schedule does not silently reactivate.
+7. Test the privacy screen, notification permission and sign-out behavior.
 
-These URLs assume a project site with the default domain. A repository named `<owner>.github.io` publishes at `https://<owner>.github.io/`, with the file paths directly under that root. [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+## Limitations
 
-## Patient sign-in
-
-`launch.html` starts a standalone launch at the [SMART Health IT R4 sandbox](https://launch.smarthealthit.org/). The scope includes `patient/Patient.read` plus the summary resources (AllergyIntolerance, Condition, MedicationRequest, Immunization, Observation). The sandbox does not implement `Patient/$summary`, so `index.html` assembles the [International Patient Summary](https://hl7.org/fhir/uv/ips/) in the browser. **Create health link** encrypts that document and hosts it on the public [SHL demo API](https://api.vaxx.link), then builds a [SMART Health Link](https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html) you can scan in the [viewer](https://viewer.tcpdev.org/). [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html)
+This is an educational prototype for synthetic sandbox data only. There is no genuine app-account authentication, private server database, guaranteed background notification delivery, or production identity verification. Browser storage is not secure clinical storage and anyone with access to the browser may be able to view the saved demo data. Alerts depend on the open page and browser/device permissions. This is not a dosing or emergency alert service. The selected summary and public [SMART Health Link demonstration service](https://api.vaxx.link) are for fictional data only; do not share real patient information. No claim of HIPAA compliance or complete IPS conformance is made.

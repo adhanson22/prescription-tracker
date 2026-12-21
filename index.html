@@ -93,6 +93,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 #signed-out{max-width:860px;margin:32px auto 0;background:white;border:1px solid var(--line);border-radius:22px;padding:clamp(20px,4vw,42px);box-shadow:var(--shadow)}
 #signed-out h2{font-size:clamp(1.5rem,3vw,2.15rem);max-width:600px;margin-bottom:9px}
 #signed-out .intro{max-width:650px;color:var(--muted);margin-bottom:25px}
+#v2-welcome{text-align:center;max-width:560px;margin:12px auto}
+#v2-welcome h2,#v2-welcome .intro{margin-left:auto;margin-right:auto}
+.welcome-mark{width:62px;height:62px;display:grid;place-items:center;margin:0 auto 20px;background:#e6f2ed;border-radius:20px;color:var(--teal);font-size:2.6rem;line-height:1;font-weight:500}
+.welcome-button{min-width:158px;font-size:1.05rem;padding:13px 28px;margin:6px auto 22px}
+.welcome-note{font-size:.85rem;margin:0;color:var(--muted)}
+.welcome-back{margin-bottom:14px}
+.health-grid .imported-prescription-list>li.possible-overlap{list-style:disc outside;background:#fff5e5;color:#78430f;border:1px solid #b78042}
+.health-grid .imported-prescription-list>li.possible-overlap::marker{color:#a9621e}
+.imported-prescription-list>li.possible-overlap .imported-prescription-meta{color:#78430f}
+.health-grid li.possible-overlap .possible-overlap-flag{margin:5px 0 0;color:#78430f}
+.health-grid li.possible-overlap .possible-overlap-flag p{margin:3px 0;color:inherit}
 .connect-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
 .connect-card{display:flex;flex-direction:column;align-items:flex-start;border:1px solid var(--line);border-radius:15px;padding:19px;min-width:0;background:#fbfdfc}
 .connect-card h3{margin:0 0 6px}.connect-card p{color:var(--muted);font-size:.9rem;flex:1;margin:0 0 17px}
@@ -376,7 +387,16 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     </section>
     <noscript><p class="error">Enable JavaScript to connect to the sandbox.</p></noscript>
     <section id="signed-out" hidden>
-      <h2>Connect your health record</h2>
+      <div id="v2-welcome">
+        <div class="welcome-mark" aria-hidden="true">+</div>
+        <h2>Welcome to My Medication Manager</h2>
+        <p class="intro">Manage your medications, set up reminders and share selected health information — all in one place.</p>
+        <button type="button" id="v2-sign-in" class="welcome-button">Sign in</button>
+        <p class="welcome-note">Educational demonstration using fictional sandbox patients. Sign in through a sandbox on the next screen.</p>
+      </div>
+      <div id="v2-connection-chooser" hidden>
+      <button type="button" id="v2-welcome-back" class="secondary-action welcome-back">← Back</button>
+      <h2 id="v2-chooser-heading" tabindex="-1">Connect your health record</h2>
       <p class="intro">Review imported prescriptions, reconcile your medication list, organize confirmed reminders and choose health information to share. Use synthetic sandbox patients only.</p>
       <div class="connect-grid">
         <article class="connect-card"><h3>SMART Health IT</h3><p>Connect a sample patient to explore prescriptions, clinical information and health summary sharing.</p><a class="connect-link" href="./launch.html">Connect SMART Health IT sandbox</a></article>
@@ -391,6 +411,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         <small>Choose a synthetic patient in the SMART Launcher using Patient Standalone Launch and R4, then paste its Server's FHIR Base URL.</small>
       </details>
       <p class="utility-link"><a href="./health.html">Health check</a></p>
+      </div>
     </section>
 
     <section id="connection-problem" hidden aria-labelledby="connection-problem-heading">
@@ -710,6 +731,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         }
       }
     }
+    // Intro only: the existing SMART and Epic authorization flow is unchanged.
+    document.getElementById("v2-sign-in").addEventListener("click",()=>{
+      document.getElementById("v2-welcome").hidden=true;
+      document.getElementById("v2-connection-chooser").hidden=false;
+      document.getElementById("v2-chooser-heading").focus();
+    });
+    document.getElementById("v2-welcome-back").addEventListener("click",()=>{
+      document.getElementById("v2-connection-chooser").hidden=true;
+      document.getElementById("v2-welcome").hidden=false;
+      document.getElementById("v2-sign-in").focus();
+    });
     initializeConnection();
 
     function signOutDemo(event){
@@ -724,7 +756,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
     document.getElementById("share").addEventListener("click", function () {
       if(!summary)return;
       const context=summary,selected=selectedShareData();if(!selected)return;
-      if(!confirm("Share these selected synthetic health record categories plus patient identity using the public demo service?\n\n"+selected.selectedNames.join(", ")+"\n\nThis is a selected summary, not a complete health record. "+(selected.multi?"Only selected imported prescriptions can include both linked sources; all other imported clinical categories come from the current connection. The earlier prescription import is a snapshot, not a live connection. ":"")+(selected.reconciliationFlags?.length?"Includes "+selected.reconciliationFlags.length+" medication reconciliation concern(s). ":"")+(selected.importNotes.length?"The summary will include the retrieval limitations and search coverage. ":"")+"Anyone with the link may be able to read it. Do not share real patient data."))return;
+      if(!confirm("Share these selected synthetic health record categories plus patient identity using the public demo service?\n\n"+selected.selectedNames.join(", ")+"\n\nThis is a selected summary, not a complete health record. "+(selected.multi?"Only selected imported prescriptions can include both linked sources; all other imported clinical categories come from the current connection. The earlier prescription import is a snapshot, not a live connection. ":"")+(selected.reconciliationFlags?.length?"Includes "+selected.reconciliationFlags.length+" medication reconciliation or possible overlap concern(s). ":"")+(selected.importNotes.length?"The summary will include the retrieval limitations and search coverage. ":"")+"Anyone with the link may be able to read it. Do not share real patient data."))return;
       const button=document.getElementById("share");button.disabled=true;
       document.getElementById("share-link").hidden=true;document.getElementById("share-link").value="";
       document.getElementById("qr").replaceChildren();document.getElementById("qr").style.display="none";
@@ -2734,15 +2766,18 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       if(order.status==="active"&&review==="Not taking"){reasons.push("EHR reports active; patient reports not taking.");shortReasons.push("Active record; patient reports not taking");}
       if(isHistorical&&review==="Taking"){reasons.push(recordedTreatmentEnded(order)?"Patient reports still taking this medication.":"Patient reports current use of a historical prescription.");shortReasons.push("Patient reports current use of an older prescription");}
       if(report?.status==="open"){reasons.push("Patient-reported discrepancy: "+(report.type||"Medication discrepancy")+".");shortReasons.push("Patient-reported: "+(report.type||"Medication discrepancy"));}
+      // An actual record/patient discrepancy is distinct from a matching-order screening flag.
+      // This distinction is presentation-only; reminder and reconciliation decisions are unchanged.
+      const shareSeverity=reasons.length?"reconcile":"possible";
       if(crossIssue==="status"){reasons.push("Possible cross-source prescription status discrepancy. Verify which record reflects your current instructions.");shortReasons.push("Possible cross-source status discrepancy");}
       else if(crossIssue==="overlap"){reasons.push("Possible matching prescription from another connected EHR. Verify whether these are separate or overlapping orders.");shortReasons.push("Possible cross-source medication overlap");}
       if(duplicate){reasons.push("Possible duplicate prescription in this source; verify the matching records with your clinician or pharmacist.");shortReasons.push("Possible duplicate prescription");}
       if(!reasons.length)return null;
-      return {orderId:order.id,name:medicationName(order),source,recordedStatus:order.status||"unknown",patientStatus:review,authoredOn:order.authoredOn||"Not recorded",reasons,shortReasons};
+      return {orderId:order.id,name:medicationName(order),source,recordedStatus:order.status||"unknown",patientStatus:review,authoredOn:order.authoredOn||"Not recorded",reasons,shortReasons,shareSeverity};
     }
-    function setReconciliationBox(node,flag,includeContext=true){
+    function setReconciliationBox(node,flag,includeContext=true,titleText="Reconciliation needed"){
       if(!node)return;node.hidden=!flag;node.replaceChildren();if(!flag)return;
-      const title=document.createElement("strong");title.textContent="Reconciliation needed";node.append(title);
+      const title=document.createElement("strong");title.textContent=titleText;node.append(title);
       if(includeContext){const context=document.createElement("p");context.textContent="EHR: "+flag.recordedStatus+" · Patient-reported status: "+flag.patientStatus;node.append(context);}
       const reason=document.createElement("p");reason.textContent=flag.reasons.join(" ");node.append(reason);
     }
@@ -2791,7 +2826,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const shareSelection=document.createElement("p");shareSelection.className="muted";shareHost.append(shareSelection);
       const shareLabel=document.createElement("label");shareLabel.className="choice-inline";
       const includeReconciliation=document.createElement("input");includeReconciliation.type="checkbox";includeReconciliation.checked=true;includeReconciliation.disabled=true;
-      shareLabel.append(includeReconciliation,document.createTextNode("Include medication reconciliation concerns in the QR summary"));shareHost.append(shareLabel);
+      shareLabel.append(includeReconciliation,document.createTextNode("Include reconciliation concerns and possible overlaps in the QR summary"));shareHost.append(shareLabel);
       const previewFeedback=document.createElement("p");previewFeedback.className="preview-refresh-feedback";previewFeedback.setAttribute("role","status");previewFeedback.hidden=true;
       function draw(){
         refreshObservationBuckets();previewFeedback.hidden=true;previewFeedback.textContent="";
@@ -2824,7 +2859,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
               const name=document.createElement("strong");name.className="imported-prescription-name";name.textContent=medicationName(x);
               const metadata=document.createElement("span");metadata.className="imported-prescription-meta";metadata.textContent=(x.status||"Unknown status")+" · "+sourceLabel(x)+(date(x)?" · "+date(x).slice(0,10):"");
               li.append(name,metadata);
-              const flag=getReconciliationFlag(x);if(flag){li.classList.add("reconciliation-marked");const box=document.createElement("div");box.className="reconciliation-flag";setReconciliationBox(box,flag);li.append(box);}
+              const flag=getReconciliationFlag(x);if(flag){
+                const possible=flag.shareSeverity==="possible";li.classList.add(possible?"possible-overlap":"reconciliation-marked");
+                const box=document.createElement("div");box.className=possible?"possible-overlap-flag":"reconciliation-flag";
+                setReconciliationBox(box,flag,true,shareConcernLabel(flag));li.append(box);
+              }
             }else li.textContent=label(x)+(date(x)?" · "+date(x).slice(0,10):"");
             ul.append(li);
           });
@@ -2964,7 +3003,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       box.hidden = false;
       box.value = viewer;
       await drawQr(viewer);
-      status.textContent = "Scan this code, or copy the link. Selected summary only; "+(data.multi&&data.selectedSections.includes("medications")?"Includes source-labelled prescriptions from the linked synthetic imports. ":"")+"Patient-reported medications included: "+(data.reportedStatements||[]).length+". Reconciliation concerns included: "+(data.reconciliationFlags||[]).length+". "+(data.importNotes?.length?"Includes retrieval limitations. ":"")+"Generate a new QR after changes. Reconciliation headings identify affected medications; tap Show Narrative in the receiving viewer for the full detail when needed. The viewer controls colors and layout.";
+      status.textContent = "Scan this code, or copy the link. Selected summary only; "+(data.multi&&data.selectedSections.includes("medications")?"Includes source-labelled prescriptions from the linked synthetic imports. ":"")+"Patient-reported medications included: "+(data.reportedStatements||[]).length+". Reconciliation needed: "+(data.reconciliationFlags||[]).filter(f=>f.shareSeverity!=="possible").length+". Possible overlaps or discrepancies: "+(data.reconciliationFlags||[]).filter(f=>f.shareSeverity==="possible").length+". "+(data.importNotes?.length?"Includes retrieval limitations. ":"")+"Generate a new QR after changes. Reconciliation headings identify affected medications; tap Show Narrative in the receiving viewer for the full detail when needed. The viewer controls colors and layout.";
     }
 
     // Render the SMART Health Link as a scannable QR code.
@@ -2999,8 +3038,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       var immunizations = data.immunizations.map(clinicalEntry);
       var results = data.results.map(clinicalEntry);
       entries = entries.concat(problems, allergies, medications, immunizations, results);
-      const flags=(data.reconciliationFlags||[]).filter(f=>data.medications.some(m=>m.id===f.orderId));
-      const issues=flags.map(flag=>{const original=imported[data.medications.findIndex(m=>m.id===flag.orderId)];return entry({resourceType:"DetectedIssue",status:"preliminary",code:{text:"Medication reconciliation needed"},patient:{reference:patientEntry.fullUrl},implicated:[{reference:original.fullUrl}],detail:reconciliationDetail(flag),text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+reconciliationXhtml([flag])+'</div>'}});});
+      const flags=(data.reconciliationFlags||[]).filter(f=>data.medications.some(m=>m.id===f.orderId)).sort((a,b)=>Number(a.shareSeverity==="possible")-Number(b.shareSeverity==="possible"));
+      const flaggedCount=flags.filter(f=>f.shareSeverity!=="possible").length,possibleCount=flags.length-flaggedCount;
+      const issues=flags.map(flag=>{const original=imported[data.medications.findIndex(m=>m.id===flag.orderId)];return entry({resourceType:"DetectedIssue",status:"preliminary",code:{text:shareConcernLabel(flag)},patient:{reference:patientEntry.fullUrl},implicated:[{reference:original.fullUrl}],detail:reconciliationDetail(flag),text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+reconciliationXhtml([flag])+'</div>'}});});
       entries.push(...issues);
       // Export provenance describes the app's import activity, not clinical authorship.
       // Local medication IDs and unique bundle fullUrls keep same-ID prescriptions separate.
@@ -3027,8 +3067,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         type: loinc("60591-5", "Patient summary Document"),
         subject: { reference: patientEntry.fullUrl },
         date: new Date().toISOString(),
-        title: "Selected patient summary (synthetic demo)"+(flags.length?" — medication reconciliation needed ("+flags.length+")":""),
-        text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+(flags.length?'<p><strong>Medication reconciliation — review needed</strong></p>'+reconciliationXhtml(flags):"")+'<p>'+xmlText("Selected returned records only; not a complete clinical record. Source: "+(data.source||"SMART sandbox")+". Categories: "+(data.selectedNames||[]).join(", ")+".")+'</p>'+((data.importNotes||[]).length?'<p><strong>Source and retrieval limitations</strong></p><ul>'+data.importNotes.map(note=>"<li>"+xmlText(note)+"</li>").join("")+"</ul>":"")+originXhtml+'</div>'},
+        title: "Selected patient summary (synthetic demo)"+(flaggedCount?" — reconciliation needed ("+flaggedCount+")":"")+(possibleCount?" — possible overlap or discrepancy ("+possibleCount+")":""),
+        text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+(flags.length?'<p><strong>Medication reconciliation and possible overlaps</strong></p>'+reconciliationXhtml(flags):"")+'<p>'+xmlText("Selected returned records only; not a complete clinical record. Source: "+(data.source||"SMART sandbox")+". Categories: "+(data.selectedNames||[]).join(", ")+".")+'</p>'+((data.importNotes||[]).length?'<p><strong>Source and retrieval limitations</strong></p><ul>'+data.importNotes.map(note=>"<li>"+xmlText(note)+"</li>").join("")+"</ul>":"")+originXhtml+'</div>'},
         author: [{ display: "SMART Patient App" }],
         section: [
           section("Problems", "11450-4", problems),
@@ -3058,14 +3098,17 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       };
     }
 
+    function shareConcernLabel(flag){return flag.shareSeverity==="possible"?"Possible overlap / discrepancy — review":"Reconciliation needed";}
     function reconciliationSectionHeading(flag,all){
-      const duplicate=all.filter(f=>f.name===flag.name&&f.source===flag.source).length>1;
       const short=flag.shortReasons?.length?flag.shortReasons.join("; "):flag.reasons.join(" ");
-      return "Reconciliation needed — "+flag.name+" · "+flag.source+(duplicate?" · Written: "+flag.authoredOn:"")+" · "+short+(flag.patientStatus&&flag.patientStatus!=="Not reviewed"?" · Patient: "+flag.patientStatus:"");
+      return shareConcernLabel(flag)+" — "+flag.name+" · "+flag.source+" · Written: "+flag.authoredOn+" · "+short+(flag.patientStatus&&flag.patientStatus!=="Not reviewed"?" · Patient: "+flag.patientStatus:"");
     }
-    function reconciliationContext(flag){return "Source: "+flag.source+" · Written: "+flag.authoredOn+" · EHR status: "+flag.recordedStatus+" · Patient-reported status: "+flag.patientStatus+". "+flag.reasons.join(" ")+" Reconciliation concern; not independently verified. Original EHR record unchanged.";}
-    function reconciliationDetail(flag){return "Reconciliation needed: "+flag.name+" · "+reconciliationContext(flag);}
-    function reconciliationXhtml(flags){return flags.map(flag=>'<div style="border:2px solid #b6322b;background-color:#fff4f2;color:#9c241e;padding:8px;margin:8px 0;"><p><strong>Reconciliation needed — '+xmlText(flag.name)+'</strong></p><p>'+xmlText(reconciliationContext(flag))+'</p></div>').join("");}
+    function reconciliationContext(flag){return "Source: "+flag.source+" · Written: "+flag.authoredOn+" · EHR status: "+flag.recordedStatus+" · Patient-reported status: "+flag.patientStatus+". "+flag.reasons.join(" ")+(flag.shareSeverity==="possible"?" Possible concern; review with your clinician or pharmacist.":" Reconciliation concern; not independently verified.")+" Original EHR record unchanged.";}
+    function reconciliationDetail(flag){return shareConcernLabel(flag)+": "+flag.name+" · "+reconciliationContext(flag);}
+    function reconciliationXhtml(flags){return flags.map(flag=>{
+      const style=flag.shareSeverity==="possible"?"border:2px solid #b78042;background-color:#fff5e5;color:#78430f;":"border:2px solid #b6322b;background-color:#fff4f2;color:#9c241e;";
+      return '<div style="'+style+'padding:8px;margin:8px 0;"><p><strong>'+xmlText(shareConcernLabel(flag)+" — "+flag.name)+'</strong></p><p>'+xmlText(reconciliationContext(flag))+'</p></div>';
+    }).join("");}
     function xmlText(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
     function entry(resource) {
       const copy=JSON.parse(JSON.stringify(resource));

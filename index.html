@@ -338,7 +338,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 .category-options{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}.category-options button{border:1px solid var(--line);background:#fff;color:var(--ink,#203b4b);padding:10px 14px;border-radius:10px;min-height:44px;font-weight:600}.category-options button[aria-pressed="true"]{border-color:#166e72;background:#e0f2ef;color:#125257;box-shadow:0 0 0 1px #166e72}.category-options button:disabled{opacity:.65;cursor:default}
 .sound-volume{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.sound-volume input[type="range"]{width:min(220px,65vw);padding:0}.save-demo-panel{background:#fff;border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:14px 16px}.save-demo-panel p{margin:6px 0}.save-demo-panel button{margin-top:6px}
 
-.reconciliation-actions{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.reconciliation-buttons{display:flex;flex-wrap:wrap;gap:8px}.discrepancy-panel{padding:12px;margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#f8fbfc}.discrepancy-panel label{display:block;margin:8px 0}.discrepancy-panel input,.discrepancy-panel select,.discrepancy-panel textarea{display:block;max-width:100%;width:100%;margin-top:5px}.discrepancy-panel textarea{min-height:90px}.discrepancy-panel button{margin:5px 8px 5px 0}.reconciliation-actions h4{margin:4px 0}
+.reconciliation-actions{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.reconciliation-buttons{display:flex;flex-wrap:wrap;gap:8px}.reconciliation-buttons .discrepancy-toggle[aria-expanded="true"]{background:#116b63;color:white;border-color:#116b63}.reconciliation-buttons .discrepancy-toggle{scroll-margin-top:16px}.reconciliation-actions>.reconciliation-buttons:not(:first-of-type){margin-top:10px}.discrepancy-panel{padding:12px;margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#f8fbfc}.discrepancy-panel label{display:block;margin:8px 0}.discrepancy-panel input,.discrepancy-panel select,.discrepancy-panel textarea{display:block;max-width:100%;width:100%;margin-top:5px}.discrepancy-panel textarea{min-height:90px}.discrepancy-panel button{margin:5px 8px 5px 0}.reconciliation-actions h4{margin:4px 0}
 
 .reconciliation-feedback{margin:10px 0;padding:12px;border:1px solid #8ec5b5;border-radius:10px;background:#ebf7f1;color:#155b4e;font-weight:600}
 .discrepancy-panel label.recipient-confirm{display:flex;align-items:flex-start;gap:9px;padding:8px 0}
@@ -3014,29 +3014,45 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           next.textContent="NOT SENT. Contact your physician or chosen healthcare provider directly for clarification. Verify the recipient and use their approved communication channel.";
           node.replaceChildren(document.createTextNode(status+" "),next);
         }
-        const actions=el(area,"div","","reconciliation-buttons");
+        const reportActions=el(area,"div","","reconciliation-buttons");
         const reportPanel=el(area,"div","","discrepancy-panel");reportPanel.hidden=true;
+        // Keep the form and its confirmation immediately below the report action.
+        area.append(actionFeedback,summaryLine);
+        const actions=el(area,"div","","reconciliation-buttons");
         const contactPanel=el(area,"div","","discrepancy-panel");contactPanel.hidden=true;
         el(reportPanel,"h4","Report a discrepancy");
         el(reportPanel,"p","Keep a local note for review. This does not change the source prescription or contact a provider. A disputed source schedule is paused, but a separately confirmed schedule can continue.","muted");
         const issue=choices(reportPanel,"What needs to be reviewed?",discrepancyTypes),details=input(reportPanel,"Details (optional; fictional data only)","textarea");details.maxLength=1000;
         const reportFeedback=el(reportPanel,"p","");reportFeedback.setAttribute("role","status");
-        const openReport=()=>{reportPanel.hidden=false;contactPanel.hidden=true;actionFeedback.hidden=true;reportFeedback.textContent="";if(!discrepancyReports.has(m)&&overlapMembers.has(m))issue.value=recordedTreatmentEnded(m)||reviews.get(m)==="Not taking"?"Outdated or incorrect prescription status":"Possible duplicate or overlapping prescriptions";issue.focus();};
-        const reportButton=button(actions,"Report a discrepancy",()=>{if(reportPanel.hidden)openReport();else reportPanel.hidden=true;});
+        function updateReportButton(){
+          reportButton.textContent=reportPanel.hidden?(discrepancyReports.has(m)?"View / update discrepancy":"Report a discrepancy"):"Hide discrepancy form";
+          reportButton.setAttribute("aria-expanded",String(!reportPanel.hidden));
+        }
+        function closeReport(returnFocus=false){
+          reportPanel.hidden=true;updateReportButton();
+          if(returnFocus)reportButton.focus();
+        }
+        const openReport=()=>{
+          reportPanel.hidden=false;contactPanel.hidden=true;actionFeedback.hidden=true;reportFeedback.textContent="";
+          if(!discrepancyReports.has(m)&&!issue.value&&overlapMembers.has(m))issue.value=recordedTreatmentEnded(m)||reviews.get(m)==="Not taking"?"Outdated or incorrect prescription status":"Possible duplicate or overlapping prescriptions";
+          updateReportButton();reportButton.scrollIntoView({block:"start"});issue.focus({preventScroll:true});
+        };
+        const reportButton=button(reportActions,"Report a discrepancy",()=>{if(reportPanel.hidden)openReport();else closeReport(true);});
+        reportButton.classList.add("discrepancy-toggle");
         if(ui)ui.openDiscrepancy=openReport;
         const prescriberButton=button(actions,"Prepare message for prescribing provider (demo)",()=>{openContact(true);});prescriberButton.className+=" prescriber-action";prescriberButton.hidden=true;
         const contactButton=button(actions,"Contact my healthcare provider (demo)",()=>{if(!contactPanel.hidden){contactPanel.hidden=true;return;}openContact(false);});
         const saveReport=button(reportPanel,"Save local discrepancy",()=>{
           if(!discrepancyTypes.includes(issue.value)){reportFeedback.textContent="Select the type of discrepancy.";return;}
           const old=discrepancyReports.get(m);discrepancyReports.set(m,{type:issue.value,details:details.value.trim().slice(0,1000),status:"open",createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()});
-          if(overlapConfirmations.delete(m))scheduleFeedback="";refreshReport();persistState();refreshAllCardStatuses();reportPanel.hidden=true;contactPanel.hidden=true;reportFeedback.textContent="";
+          if(overlapConfirmations.delete(m))scheduleFeedback="";refreshReport();persistState();refreshAllCardStatuses();closeReport();contactPanel.hidden=true;reportFeedback.textContent="";
           showProviderNextAction(actionFeedback,"Discrepancy saved "+(storageEnabled?"on this browser":"for this session")+". You can prepare a draft below.");
           actionFeedback.hidden=false;actionFeedback.focus();
         });
         const resolveReport=button(reportPanel,"Mark as resolved locally",()=>{
           const report=discrepancyReports.get(m);if(!report||report.status!=="open")return;
           if(!window.confirm("Mark this discrepancy resolved in your local demo? This does not confirm that a clinician corrected the EHR or change the prescription."))return;
-          discrepancyReports.set(m,{...report,status:"resolved",updatedAt:Date.now()});if(!reported.some(x=>x.sourceOrderId===m.id)){reviews.delete(m);reviewControls.get(m)?.("Not reviewed");overlapMembers.get(m)?.forEach(order=>overlapConfirmations.delete(order));scheduleFeedback="";}refreshReport();persistState();refreshAllCardStatuses();reportPanel.hidden=true;contactPanel.hidden=true;reportFeedback.textContent="";actionFeedback.textContent="Discrepancy marked resolved locally. The source record is unchanged; no provider was notified.";actionFeedback.hidden=false;actionFeedback.focus();
+          discrepancyReports.set(m,{...report,status:"resolved",updatedAt:Date.now()});if(!reported.some(x=>x.sourceOrderId===m.id)){reviews.delete(m);reviewControls.get(m)?.("Not reviewed");overlapMembers.get(m)?.forEach(order=>overlapConfirmations.delete(order));scheduleFeedback="";}refreshReport();persistState();refreshAllCardStatuses();closeReport();contactPanel.hidden=true;reportFeedback.textContent="";actionFeedback.textContent="Discrepancy marked resolved locally. The source record is unchanged; no provider was notified.";actionFeedback.hidden=false;actionFeedback.focus();
         });
         el(contactPanel,"h4","Prepare a message for your chosen provider");
         el(contactPanel,"p","You can choose the original prescriber or the provider who currently manages your care, even in another country. This creates a draft only.","muted");
@@ -3054,7 +3070,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const contactFeedback=el(contactPanel,"p","");contactFeedback.setAttribute("role","status");
         let prepared=false;
         function openContact(usePrescriber){
-          contactPanel.hidden=false;reportPanel.hidden=true;
+          contactPanel.hidden=false;closeReport();
           recipient.value=usePrescriber?"Original prescribing provider":"";
           organization.value=usePrescriber?prescriberName:"";
           country.value="";verify.checked=false;prepareDefaultMessage();recipient.focus();
@@ -3086,7 +3102,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           catch(e){message.focus();message.select?.();showProviderNextAction(contactFeedback,"Automatic copying is unavailable. Select and copy the draft text manually.");}
         });copy.disabled=true;
         function refreshReport(){
-          const report=discrepancyReports.get(m);reportButton.textContent=report?"View / update discrepancy":"Report a discrepancy";
+          const report=discrepancyReports.get(m);updateReportButton();
           summaryLine.hidden=!report;summaryLine.textContent=report?(report.status==="open"?"Discrepancy awaiting review (local only): ":"Discrepancy marked resolved locally: ")+report.type+". Not sent to a provider."+(report.status==="open"?" Reminders from this imported record are paused; a separately confirmed schedule can continue.":""):"";
           summaryLine.className=report?.status==="open"?"issue-warning":"muted";resolveReport.hidden=!report||report.status!=="open";prescriberButton.hidden=!report||report.status!=="open";
           if(report){issue.value=report.type;details.value=report.details||"";}
@@ -3306,7 +3322,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             local={box,frequency,labels,inputs,profile,end,submit,feedback};
           }
           const calendar=button("View scheduled reminder in calendar",()=>openOverlapCalendar(m));
-          const report=button("Report a discrepancy",()=>{const card=revealMedicationCard(m);cardStatuses.get(m)?.openDiscrepancy?.();card?.scrollIntoView({block:"start"});},"secondary-action overlap-details-link");
+          const report=button("Report a discrepancy",()=>{const card=revealMedicationCard(m),open=cardStatuses.get(m)?.openDiscrepancy;if(open)open();else card?.scrollIntoView({block:"start"});},"secondary-action overlap-details-link");
           overlapUI.set(m,{choices,status,hint,schedule,calendar,report,group,groupStatus,record,local,editorOpen:false});
           const fold=medicationSummaryRows.get(m)?.fold;
           if(m.status==="active"&&fold){const name=fold.querySelector(":scope > summary .medication-list-name");if(name)name.textContent="Prescription details";record.append(fold);}

@@ -229,6 +229,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
 #manager .manual-list .reported-item{flex:1;min-width:200px}
 #manager .manual-list .reported-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .medline-education{display:inline-block;color:var(--teal-dark);font-size:.9rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;margin:.25rem 0}
+.medication-heading-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;min-width:0}
+.medication-heading-summary{display:inline-flex;width:calc(100% - 1.1em);vertical-align:middle}
+.medication-heading-content{flex:1 1 13rem;min-width:0;overflow-wrap:anywhere}
+.medication-heading-row .medline-education{margin:0 0 0 auto;flex:0 0 auto;max-width:100%;font-size:.85rem;line-height:1.4;padding:6px 0;color:var(--teal-dark)}
+.medication-heading-row .medline-education:focus-visible{outline:2px solid var(--teal-dark);outline-offset:3px;border-radius:3px}
+@media(max-width:600px){.medication-heading-row{gap:4px 10px}.medication-heading-row .medline-education{font-size:.85rem;padding:7px 0}.medication-heading-content{flex-basis:12rem}}
 /* Dedicated medication history: browse original records without duplicating the management forms. */
 #manager.history-only > :not(.history-browser){display:none!important}
 .history-browser>.history-intro{font-size:.93rem;color:var(--muted);margin:0 0 15px}
@@ -1560,8 +1566,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         }
         add(dashboard,"h3","My confirmed medications");
         confirmed.forEach(m=>{
-          const p=plans.get(m),card=add(dashboard,"article","","med-card");add(card,"strong",medicationName(m));add(card,"div",sourceLabel(m),"source-tag");add(card,"p",m.dosageInstruction?.[0]?.text||"Instructions unavailable");
-          appendMedlineEducation(card,(m.sourceOrderId&&meds.find(order=>order.id===m.sourceOrderId))||m);
+          const p=plans.get(m),card=add(dashboard,"article","","med-card"),heading=add(card,"div","");
+          add(heading,"strong",medicationName(m));addMedicationHeadingLink(heading,(m.sourceOrderId&&meds.find(order=>order.id===m.sourceOrderId))||m);
+          add(card,"div",sourceLabel(m),"source-tag");add(card,"p",m.dosageInstruction?.[0]?.text||"Instructions unavailable");
           scheduleEditButton(card,m,!p||needsAction(m)||p.prn||!p.times().length);
           if(!p||needsAction(m)){add(card,"p","Scheduling paused — confirm instructions or review the prescription.","issue-warning");return;}
           if(!p.prn){
@@ -1717,10 +1724,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(!row.ageReview.hidden)row.ageReview.textContent="Medication review suggested · written "+prescriptionWrittenDate(order);
         row.fold?.classList.toggle("reconciliation-marked",!!flag);
       }
-      function addMedicationFold(order,host,label,meta){
+      function addMedicationFold(order,host,label,meta,educationResource=order){
         const fold=document.createElement("details");fold.className="medication-fold";
         const heading=document.createElement("summary"),name=document.createElement("span");name.className="medication-list-name";name.textContent=label;heading.append(name);
         addMedicationSummaryBadges(heading,order,fold);
+        if(!overlapMembers.has(order))addMedicationHeadingLink(heading,educationResource);
         if(meta){const note=document.createElement("small");note.className="medication-list-source";note.textContent=meta;heading.append(note);}
         fold.append(heading);host.append(fold);return fold;
       }
@@ -1749,8 +1757,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const fold=document.createElement("details");fold.className="history-med-group";
         const heading=document.createElement("summary");heading.textContent=group.name;
         const count=document.createElement("span");count.className="history-count";count.textContent=group.orders.length+" prescription"+(group.orders.length===1?"":"s");heading.append(count);fold.append(heading);historyRoot.append(fold);
-        if(group.orders.length===1){const order=group.orders[0];pastRecordSummary(heading,order,fold);historyHosts.set(order,fold);return;}
-        const groupIndicator=summaryBadge("Reconciliation needed","medication-list-reconciliation");groupIndicator.hidden=true;heading.append(groupIndicator);group.orders.forEach(m=>pastGroupIndicators.set(m,{orders:group.orders,indicator:groupIndicator}));
+        if(group.orders.length===1){const order=group.orders[0];pastRecordSummary(heading,order,fold);addMedicationHeadingLink(heading,order);historyHosts.set(order,fold);return;}
+        const groupIndicator=summaryBadge("Reconciliation needed","medication-list-reconciliation");groupIndicator.hidden=true;heading.append(groupIndicator);group.orders.forEach(m=>pastGroupIndicators.set(m,{orders:group.orders,indicator:groupIndicator}));addMedicationHeadingLink(heading,group.orders[0]);
         // Latest written date first; undated records stay visible at the end.
         const writtenAt=m=>typeof m.authoredOn==="string"&&Number.isFinite(Date.parse(m.authoredOn))?Date.parse(m.authoredOn):-Infinity;
         group.orders.slice().sort((a,b)=>writtenAt(b)-writtenAt(a)).forEach(order=>{
@@ -1795,7 +1803,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           if(suggestions){const hint=document.createElement("span");hint.className="review-suggested-tag";hint.textContent="Medication review suggested"+(suggestions===1?" · written "+prescriptionWrittenDate(group.orders.find(order=>prescriptionReviewSuggested(order))):" ("+suggestions+")");label.append(hint);}
           const groupFlag=document.createElement("span");groupFlag.className="reconciliation-group-tag";groupFlag.hidden=true;label.append(groupFlag);
           group.orders.forEach(order=>historyBrowserGroups.set(order,{indicator:groupFlag,orders:group.orders}));
-          fold.append(label);section.append(fold);
+          addMedicationHeadingLink(label,group.orders[0]);fold.append(label);section.append(fold);
           const writtenAt=m=>typeof m.authoredOn==="string"&&Number.isFinite(Date.parse(m.authoredOn))?Date.parse(m.authoredOn):-Infinity;
           group.orders.slice().sort((a,b)=>writtenAt(b)-writtenAt(a)).forEach(order=>{
             const record=document.createElement("article");record.className="history-browser-record";fold.append(record);
@@ -1829,7 +1837,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const source=m.sourceOrderId?meds.find(order=>order.id===m.sourceOrderId):null,review=reportedReview(m);
           const record=document.createElement("article");record.className="history-browser-record";reportedHistoryBody.append(record);
           const line=(tag,txt,cls)=>{const node=document.createElement(tag);node.textContent=txt;if(cls)node.className=cls;record.append(node);return node;};
-          line("h4",medicationName(m));
+          addMedicationHeadingLink(line("h4",medicationName(m)),source||m);
           line("span",source?"Patient-reported · Linked to "+sourceLabel(source):"Self-entered","reported-history-label");
           if(m.reportedCategory)line("p",m.reportedCategory,"muted");
           line("p","Patient reports: "+review);
@@ -2286,11 +2294,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         plans.set(m,plan);reviews.set(m,"Taking");
         if(target){reviews.set(target,"Taking");reviewControls.get(target)?.("Taking");}
         const li=document.createElement("li"),itemInfo=document.createElement("div"),itemActions=document.createElement("div");itemInfo.className="reported-item";itemActions.className="reported-actions";
-        const reportFold=addMedicationFold(m,li,medicationName(m),sourceLabel(m));
+        const reportFold=addMedicationFold(m,li,medicationName(m),sourceLabel(m),target||m);
         const reportBody=document.createElement("div");reportBody.className="reported-fold-body";reportBody.append(itemInfo,itemActions);reportFold.append(reportBody);
         const itemText=document.createElement("div");itemInfo.append(itemText);
         itemText.textContent=(dose.value?String(n)+(unit.value?" "+unit.value:" (unit not recorded)"):unit.value?unit.value+" (amount not recorded)":"Dose not recorded")+" · "+(f==="manual"?"Record as taken":f==="interval"?(plan.wakingHours?wakingIntervalDescription(plan):"Every "+h+" hours from "+displayMoment(intervalAnchorAt(plan.anchor))+" · around the clock"):times.join(", "));
-        appendMedlineEducation(itemInfo,target||m);
         const edit=document.createElement("button");edit.type="button";edit.textContent="Edit";edit.setAttribute("aria-label","Edit "+medicationName(m));edit.className="secondary-action";edit.onclick=()=>target?openSupplement(target,linkedStatus.get(target)?.host||manual,profile,m):editManual(m);itemActions.append(edit);
         const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.className="secondary-action";remove.onclick=()=>{if(hasDoseRecords(m)){window.alert("Recorded administrations exist. This demo does not remove a schedule with recorded history.");return;}if(!window.confirm("Remove this patient-reported demo schedule?"))return;if(editingReport===m){resetEntry();form.hidden=true;nextActions.hidden=false;}reported.splice(reported.indexOf(m),1);plans.delete(m);reviews.delete(m);reportRows.delete(m);medicationSummaryRows.delete(m);li.remove();updateLinked(target);refreshAdditionalSection();persistState();};itemActions.append(remove);list.append(li);reportRows.set(m,li);refreshReportedSummary(m);
         // Show the relevant date rather than whichever date the user last navigated to.
@@ -2414,7 +2421,6 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         function node(tag,text){const n=document.createElement(tag);n.textContent=text;card.append(n);return n;}
         if(isPast)node("h3",medicationName(m));
         node("span",sourceLabel(m)).className="source-tag";
-        appendMedlineEducation(card,m);
         addCardStatus(m,card);
         if(crossIssues.has(m))node("p",crossIssues.get(m)==="status"?"Possible cross-source status discrepancy — verify which prescription is current.":"Possible cross-source medication overlap — verify with your pharmacist or healthcare provider.").className="issue-warning";
         const ds=Array.isArray(m.dosageInstruction)?m.dosageInstruction:[];
@@ -2565,7 +2571,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const warning=document.createElement("span");warning.className="medication-list-badge medication-list-reconciliation";warning.textContent="Possible duplicate / overlap";
         badges.append(groupStatus,warning);
         const sources=document.createElement("span");sources.className="medication-list-source";sources.textContent=group.length+" source records · "+[...new Set(group.map(sourceLabel))].join(" · ");
-        heading.append(name,badges,sources);panel.append(heading);
+        heading.append(name,badges);addMedicationHeadingLink(heading,group[0]);heading.append(sources);panel.append(heading);
         const body=document.createElement("div");body.className="overlap-body";panel.append(body);
         const intro=document.createElement("p");intro.textContent="Compare these source records. If only one reflects your current instructions, identify it and confirm its recorded reminder times. Report any discrepancy for provider review. Do not change treatment based on this comparison.";body.append(intro);
         const grid=document.createElement("div");grid.className="overlap-grid";body.append(grid);activeList.prepend(panel);
@@ -3130,7 +3136,26 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const info=medlineEducation(resource),link=document.createElement("a");
       link.href=info.url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";link.className="medline-education";link.textContent=info.label;
       link.title="Patient education from the National Library of Medicine. Opens in a new tab using only the recorded medication code or name. Results may not match; confirm the medicine. Does not change instructions or reminders.";
-      parent.append(link);
+      parent.append(link);return link;
+    }
+    // Keep medication education independent of disclosure controls. The link never
+    // changes the schedule or automatically requests information from MedlinePlus.
+    function addMedicationHeadingLink(heading,resource){
+      const row=document.createElement("span"),content=document.createElement("span");
+      row.className="medication-heading-row"+(heading.tagName==="SUMMARY"?" medication-heading-summary":"");
+      content.className="medication-heading-content";
+      while(heading.firstChild)content.append(heading.firstChild);
+      row.append(content);
+      const link=appendMedlineEducation(row,resource);
+      const browse=link.href==="https://medlineplus.gov/druginformation.html";
+      link.textContent=browse?"Browse medication information ↗":"Medication information ↗";
+      link.setAttribute("aria-label",browse?"Browse medication information on MedlinePlus (opens in a new tab)":"Medication information for "+medicationName(resource)+" on MedlinePlus (opens in a new tab)");
+      if(heading.tagName==="SUMMARY"){
+        // Preserve native link navigation without triggering the disclosure.
+        link.addEventListener("click",event=>event.stopPropagation());
+        link.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")event.stopPropagation();});
+      }
+      heading.append(row);
     }
     function resultLine(resource) {
       var name = codeText(resource.code) || "Result";

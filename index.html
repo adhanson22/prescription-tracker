@@ -33,7 +33,7 @@
 .daily-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #dce5e8}.daily-row p{margin:4px 0}.daily-time{margin-top:20px;color:#145d62;font-size:1.1rem}
 .daily-progress{width:100%;height:14px;accent-color:#21877e}.secondary-action{background:white;color:#155b76;border:1px solid #155b76}
 .calendar-nav{display:flex;flex-wrap:wrap;gap:6px}.calendar-nav [aria-pressed=true]{background:#155b76;color:white}.calendar-scroll{overflow-x:auto}.calendar-table{border-collapse:collapse;width:100%;table-layout:auto}.calendar-table th,.calendar-table td{border:1px solid #dbe4e9;padding:6px;vertical-align:top}.calendar-table tbody th{white-space:nowrap;background:#f5f8fa;font-weight:400;font-size:.85rem;width:65px}.calendar-table td{height:34px;min-width:95px}.calendar-event{border-radius:6px;padding:8px;margin:3px 0;font-size:.85rem;overflow-wrap:anywhere}.calendar-event.scheduled{background:#dcecf9}.calendar-event.taken{background:#dcefe4}.calendar-event.eligible{background:#fff2d9}.calendar-event button{font-size:.8rem;margin-top:5px}.calendar-table thead button{padding:4px;font-size:.8rem}
-.calendar-table td{height:20px;padding:3px 6px}.calendar-table tbody th{padding:4px 6px}.calendar-event{padding:6px 8px;border-left:3px solid #799ab5;color:#203b4b}.calendar-event.taken{border-color:#347b59}.calendar-event.eligible{border-color:#b58a39}.calendar-event button{min-height:32px}.notification-settings label{display:block;margin:8px 0}.notification-settings select{max-width:100%}.calendar-progress{font-weight:600}.reminder-banner:not(:empty){padding:10px;border:1px solid #799ab5;border-radius:8px}.calendar-nav h2{flex:1;margin:0}
+.calendar-table td{height:20px;padding:3px 6px}.calendar-table tbody th{padding:4px 6px}.calendar-event{padding:6px 8px;border-left:3px solid #799ab5;color:#203b4b}.calendar-event.taken{border-color:#347b59}.calendar-event.eligible{border-color:#b58a39}.calendar-event button{min-height:32px}.calendar-event.notification-highlight{outline:3px solid #08695f;outline-offset:2px}.notification-settings label{display:block;margin:8px 0}.notification-settings select{max-width:100%}.calendar-progress{font-weight:600}.reminder-banner:not(:empty){padding:10px;border:1px solid #799ab5;border-radius:8px}.calendar-nav h2{flex:1;margin:0}
 #manager>section,#manager>details{border:1px solid #cbdbe4;border-radius:12px;padding:16px;margin:16px 0}#manager form label{margin:10px 0}#manager form input:not([type=checkbox]),#manager form select{display:block;max-width:100%;box-sizing:border-box;padding:7px}#manager .manual-list{list-style:none;padding:0}#manager .manual-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #cbdbe4}#finish-setup{display:block;width:100%;margin:16px 0}#reset-setup{background:transparent;color:#52656c;text-decoration:underline}#manager .calendar-nav{margin-top:12px}
 /* Keep selection controls next to their clickable labels, including on narrow screens. */
 .choice-inline{display:flex!important;align-items:flex-start;gap:9px;margin:10px 0!important;cursor:pointer;line-height:1.45}
@@ -1527,18 +1527,53 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const notes=tones[prefs.tone]||tones.double,now=audio.currentTime;
         try{notes.forEach(([frequency,delay,duration])=>{const o=audio.createOscillator(),g=audio.createGain(),start=now+delay;o.type="sine";o.frequency.value=frequency;o.connect(g);g.connect(audio.destination);g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(.30*prefs.volume/100,start+.025);g.gain.exponentialRampToValueAtTime(.001,start+duration);o.start(start);o.stop(start+duration+.02);});return true;}catch(e){console.warn("Audio unavailable",e);return false;}
       }
-      const sent=new Set();let audio,notificationTimer,entrySource;
+      const sent=new Set(),browserNotices=new Set(),managerSummary=summary;
+      let audio,notificationTimer,entrySource,managerActive=true;
+      function closeBrowserNotices(){
+        for(const notice of browserNotices){try{notice.close();}catch(_){}}
+        browserNotices.clear();
+      }
+      // Do not retain clickable notifications from a previous patient or page.
+      window.addEventListener("pagehide",closeBrowserNotices);
       disposeDemoManager=()=>{
+        managerActive=false;closeBrowserNotices();
+        window.removeEventListener("pagehide",closeBrowserNotices);
         if(notificationTimer)clearInterval(notificationTimer);notificationTimer=null;entrySource=null;
         if(audio?.close)audio.close().catch(()=>{});
         const banner=document.getElementById("reminder-banner");if(banner){banner.hidden=true;banner.textContent="";}
       };
-      function deliver(message,quiet=false){
+      function notificationMatchesEntry(entry,target){
+        if(!target)return false;
+        if(target.kind==="scheduled")return (entry.kind==="scheduled"||entry.kind==="actual")&&entry.key===target.key;
+        return entry.kind==="eligible"&&entry.m.id===target.medicationId&&entry.at===target.at;
+      }
+      function openNotificationSchedule(target=null){
+        // A click only navigates the current signed-in demo. Never resurrect an
+        // expired or disposed patient context, bypass sign-in, or record a dose.
+        if(!managerActive||summary!==managerSummary||!dashboard.isConnected||!entrySource||document.getElementById("record").hidden)return;
+        try{window.focus();}catch(_){}
+        const actual=target?.kind==="scheduled"?doseEvents.get(target.key):undefined;
+        selectedDay=Number.isFinite(actual)?new Date(actual):target?new Date(target.day+"T12:00:00"):new Date();
+        calendarMode="day";
+        showSchedule(null,target,true);
+      }
+      function deliver(message,quiet=false,target=null){
         const silent=quiet&&prefs.night!=="sound";
         // Browser/OS notifications never expose patient identity or medication details.
-        const body=message==="Test medication reminder — synthetic demo."?message:"A medication reminder is available. Open My Medication Manager to review.";
+        const body=message==="Test medication reminder — synthetic demo."?"Test reminder. Click to open your medication calendar.":"A medication reminder is available. Click to open your calendar and review.";
         if(prefs.browser&&typeof Notification!=="undefined"&&Notification.permission==="granted"){
-          try{new Notification("Medication Manager — demo",{body,silent:true});}catch(e){console.warn("Browser notification unavailable",e);}
+          try{
+            const notice=new Notification("My Medication Manager — demo",{body,silent:true});
+            // The target exists only in this page's callback, not in the OS
+            // notification payload, a URL, or browser storage.
+            browserNotices.add(notice);
+            notice.onclose=()=>browserNotices.delete(notice);
+            notice.onclick=()=>{
+              browserNotices.delete(notice);
+              try{notice.close();}catch(_){}
+              openNotificationSchedule(target);
+            };
+          }catch(e){console.warn("Browser notification unavailable",e);}
         }
         if(prefs.sound&&!silent)playTone();
         if(prefs.vibrate&&(!quiet||prefs.night!=="silent")&&navigator.vibrate)navigator.vibrate([200,100,200]);
@@ -1559,7 +1594,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           const dueDate=dateKey(new Date(due));
           const withinWakingDay=at=>wakingTimeIsInside(w,at)&&dateKey(new Date(at))===dueDate;
           const triggers=e.kind==="eligible"?[[due,"prn"]]:[[w&&!withinWakingDay(advanceAt)?due:advanceAt,"initial"],...(prefs.repeat?[[due+prefs.repeat*60000,"followup"]]:[])];
-          triggers.forEach(([at,type])=>{if(w&&(!withinWakingDay(at)||!withinWakingDay(now)))return;const key=base+"|"+type;if(now>=at&&now-at<60000&&!sent.has(key)){sent.add(key);deliver(type==="prn"?"Recorded as-needed waiting period ends. Check instructions and complete dose history; only if needed.":type==="followup"?"A scheduled dose is not recorded. Check your actual history; do not take an extra dose.":"A medication reminder is due. Open your calendar to review.",overnight(e.time));}});
+          triggers.forEach(([at,type])=>{if(w&&(!withinWakingDay(at)||!withinWakingDay(now)))return;const key=base+"|"+type;if(now>=at&&now-at<60000&&!sent.has(key)){sent.add(key);deliver(type==="prn"?"Recorded as-needed waiting period ends. Check instructions and complete dose history; only if needed.":type==="followup"?"A scheduled dose is not recorded. Check your actual history; do not take an extra dose.":"A medication reminder is due. Open your calendar to review.",overnight(e.time),{kind:e.kind,day:dateKey(d),key:e.key,medicationId:e.m.id,at:e.at});}});
         });
       }
       function currentConfirmed(){if(awaitingSavedSources)return [];return [...meds.filter(m=>!reported.some(x=>x.sourceOrderId===m.id)&&!historical(m)&&reviews.get(m)==="Taking"&&(overlapMembers.has(m)?overlapScheduleAllowed(m):discrepancyReports.get(m)?.status!=="open")),...reported.filter(m=>reviews.get(m)==="Taking"&&!overlapMembers.has(meds.find(order=>order.id===m.sourceOrderId)))];}
@@ -1586,7 +1621,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(overlaps)parts.push(overlaps+" potential medication overlap"+(overlaps===1?"":"s"));
         return {parts,reconciliation:records.some(m=>discrepancyReports.get(m)?.status==="open"||getReconciliationFlag(m)?.shareSeverity==="reconcile"),reviewedOnly:reportedByStatus.size>0&&!pending.length};
       }
-      function showSchedule(focusOccurrenceKey=null){
+      function showSchedule(focusOccurrenceKey=null,notificationTarget=null,fromNotification=false){
         persistState();selectWorkspace("schedule");dashboard.replaceChildren();dashboard.hidden=false;root.hidden=true;finish.hidden=true;
         setupStatus.textContent="Synthetic demo only — reminders work while the signed-in page is active. No closed-app alerts.";
         const add=(parent,tag,txt,cls)=>{const e=document.createElement(tag);e.textContent=txt||"";if(cls)e.className=cls;parent.append(e);return e;};
@@ -1612,6 +1647,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           button.setAttribute("aria-label",label+" for "+medicationName(m));
         }
         const header=add(dashboard,"div","","calendar-nav");add(header,"h2","My medication calendar");
+        const notificationNotice=fromNotification?add(dashboard,"p","","calendar-adjustment-notice"):null;
+        if(notificationNotice)notificationNotice.setAttribute("role","status");
+        let highlightedReminder=null;
         if(scheduleFeedback){const notice=add(dashboard,"p",scheduleFeedback,"calendar-adjustment-notice");notice.setAttribute("role","status");}
         const settings=add(dashboard,"fieldset","","notification-settings");settings.hidden=true;
         btn(header,"🔔 Notifications",()=>{settings.hidden=!settings.hidden;});
@@ -1628,10 +1666,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         choice("Remind me", "advance",[[0,"At scheduled time"],[5,"5 minutes before"],[15,"15 minutes before"],[30,"30 minutes before"]]);
         choice("Follow-up if not recorded","repeat",[[0,"Off"],[5,"After 5 minutes"],[15,"After 15 minutes"],[30,"After 30 minutes"]]);
         choice("Overnight alerts","night",[["sound","Sound"],["vibrate","Vibration only"],["silent","Silent"]]);
-        const status=add(settings,"p","Keep this signed-in page active. Browser and device settings may suppress alerts. SMS, email and closed-app reminders are not available.");
+        const status=add(settings,"p","Keep this signed-in page active. Click a browser alert to return to your calendar. Browser and device settings may suppress alerts. SMS, email and closed-app reminders are not available.");
         async function unlock(){try{const A=window.AudioContext||window.webkitAudioContext;if(A){audio=audio||new A();await audio.resume();}}catch(e){status.textContent="Audio unavailable.";}}
         btn(settings,"Save preferences",async()=>{await unlock();persistState();status.textContent="Preferences applied. Keep this signed-in page active; audio may require permission again on a new visit.";});
-        btn(settings,"Test notification",async()=>{await unlock();deliver("Test medication reminder — synthetic demo.");status.textContent="Test sent to selected supported channels; check device permissions.";});
+        btn(settings,"Test notification",async()=>{await unlock();deliver("Test medication reminder — synthetic demo.");status.textContent="Test sent to selected supported channels. If the browser notification appears, click it to open today’s calendar.";});
 
         const nav=add(dashboard,"div","","calendar-nav");
         btn(nav,"Daily",()=>{calendarMode="day";showSchedule();}).setAttribute("aria-pressed",String(calendarMode==="day"));
@@ -1772,6 +1810,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           all.forEach((events,i)=>{const cell=add(row,"td");events.filter(e=>calendarMode==="day"?e.time===slot:e.time.slice(0,2)===slot.slice(0,2)).forEach(e=>{
             const recorded=e.kind==="scheduled"&&doseEvents.has(e.key);
             const item=add(cell,"div","","calendar-event "+(e.kind==="eligible"?"eligible":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"taken":e.earlier?"earlier":e.spacingReview?"eligible":"scheduled"));
+            if(calendarMode==="day"&&notificationMatchesEntry(e,notificationTarget)){
+              highlightedReminder=item;item.classList.add("notification-highlight");item.tabIndex=-1;
+              notificationNotice.textContent=e.kind==="actual"?"This reminder’s dose has already been recorded. Review the entry below.":e.kind==="eligible"?"Opened from your waiting-period alert. Review your as-needed instructions and recorded history.":e.earlier||e.spacingReview?"This reminder has changed. Review its current status below.":"Opened from your medication reminder. Record the actual dose only after you have taken it.";
+            }
             add(item,"span",e.kind==="eligible"?"Waiting-period marker":e.kind==="taken"||e.kind==="manual"||e.kind==="actual"||recorded?"Recorded":e.earlier?"Earlier reminder · not recorded":e.spacingReview?"Spacing review · no alert":"Scheduled","event-status");
             add(item,"div",sourceLabel(e.m),"source-tag");
             if(calendarMode==="week")add(item,"div",fmt(e.time),"muted");
@@ -1878,6 +1920,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
             }
           });});
         }
+        if(notificationNotice&&!highlightedReminder)notificationNotice.textContent=notificationTarget?"This reminder is no longer shown for this date. Review your current calendar and medication history.":"Test notification — calendar opened.";
         add(dashboard,"h3","My confirmed medications");
         confirmed.forEach(m=>{
           const p=plans.get(m),card=add(dashboard,"article","","med-card"),heading=add(card,"div","");
@@ -1914,6 +1957,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           if(history.some((at,i)=>i>0&&at-history[i-1]<p.interval||history.filter(x=>x>at-p.window&&x<=at).length*p.dose>p.max))add(card,"p","Recorded history conflicts with prescribed limits. Contact your clinician or pharmacist; do not rely on eligibility estimates.","issue-warning");
           add(card,"p","Estimates assume all doses are recorded. No actual notifications are sent.");
         });
+        if(fromNotification){const focus=highlightedReminder||notificationNotice;focus.tabIndex=-1;focus.focus({preventScroll:true});focus.scrollIntoView({block:"center"});}
       }
       finish.onclick=()=>{if(!form.hidden&&manual.open&&(supplementTarget||name.value.trim())&&!window.confirm("View the calendar without saving this unfinished medication? Your draft will remain in My Medications."))return;showSchedule();};
       // Group medication management by recorded EHR status and patient-entered records.

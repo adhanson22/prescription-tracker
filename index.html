@@ -48,6 +48,7 @@
 /* Sharing is independently collapsible; keep selections and generated QR in the DOM. */
 #share-details{border:1px solid #cbdbe4;border-radius:12px;margin:16px 0;padding:0 14px}
 #share-details>summary{padding:14px 0;cursor:pointer;list-style:revert}
+#share-details{scroll-margin-top:16px}.health-share-navigation{display:block;margin-top:6px}
 #share-details:not([open])>#share-content{display:none!important}
 #share-details[open]>#share-content{display:block!important}
 /* V2 patient portal: responsive navigation and a chronological daily list. */
@@ -3866,6 +3867,16 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         previewFeedback.textContent="Preview refreshed at "+new Date().toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit",second:"2-digit"})+". Includes current selections and loaded records only. Reconnect to retrieve updated EHR records; create a new QR to share changes.";
       });
       left.append(previewFeedback);
+      const shareNavigation=document.createElement("div");shareNavigation.className="health-share-navigation";left.append(shareNavigation);
+      button("Go to SMART Health Link QR",()=>{
+        const shareDetails=document.getElementById("share-details");
+        if(!shareDetails)return;
+        shareDetails.open=true;
+        shareDetails.hidden=false;
+        shareDetails.scrollIntoView({block:"start"});
+        shareDetails.querySelector("summary")?.focus({preventScroll:true});
+      },shareNavigation);
+      shareNavigation.querySelector("button")?.setAttribute("aria-controls","share-details");
       refreshHealthPreviews=draw;draw();
       selectedShareData=()=>{
         if(data!==summary||data.multi&&(!activeSources.every(validSnapshot)||activeSources.length!==2||!sameSyntheticPatient(activeSources[0].patient,activeSources[1].patient))){

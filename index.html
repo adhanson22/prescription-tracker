@@ -448,11 +448,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       </div>
       <details class="custom-connection">
         <summary>Connect custom SMART sandbox patient</summary>
-        <form action="./launch.html" method="get">
+        <small><a href="https://launch.smarthealthit.org/" target="_blank" rel="noopener noreferrer">Open SMART Health IT Launcher</a> (opens in a new tab). Choose a synthetic patient using Patient Standalone Launch and FHIR R4, then copy the Server&#39;s FHIR Base URL.</small><form action="./launch.html" method="get">
           <label for="custom-iss">SMART Launcher FHIR Base URL<input id="custom-iss" name="iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL"></label>
           <button type="submit">Connect</button>
         </form>
-        <small>Choose a synthetic patient in the SMART Launcher using Patient Standalone Launch and R4, then paste its Server's FHIR Base URL.</small>
+        
       </details>
       <p class="utility-link"><a href="./health.html">Health check</a></p>
       </div>
@@ -477,7 +477,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         <div id="connections-list"></div>
         <p id="connections-notice" role="status"></p>
         <div class="connection-actions"><button id="connect-smart" type="button" class="secondary-action">Connect / refresh SMART Health IT</button><button id="connect-epic" type="button" class="secondary-action">Connect / refresh Epic MyChart</button></div>
-        <form id="connect-custom-form" class="custom-connection">
+        <form id="connect-custom-form" class="custom-connection"><small><a href="https://launch.smarthealthit.org/" target="_blank" rel="noopener noreferrer">Open SMART Health IT Launcher</a> (opens in a new tab). Choose a synthetic patient using Patient Standalone Launch and FHIR R4, then copy the Server&#39;s FHIR Base URL.</small>
           <label for="linked-custom-iss">Custom SMART patient FHIR Base URL</label>
           <input id="linked-custom-iss" type="url" required placeholder="Paste SMART Launcher FHIR Base URL">
           <button type="submit">Connect custom SMART patient</button>

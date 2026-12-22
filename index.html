@@ -3684,14 +3684,35 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       return sorted.filter(x=>{const key=observationHistoryType(x.o,category,x.index),n=counts.get(key)||0;counts.set(key,n+1);return n<max;}).map(x=>x.o);
     }
     function measurementHistoryLabel(limit){return limit==="all"?"All available measurements":"Last "+(limit==="10"?"10":"5")+" per measurement type";}
+    const measurementSpecs=[["Height",["8302-2"]],["Weight",["29463-7","3141-9"]],["BMI",["39156-5"]],["Blood pressure",["85354-9","55284-4","8480-6","8462-4"]],["Heart rate",["8867-4"]],["Respiratory rate",["9279-1"]],["Oxygen saturation",["2708-6","59408-5"]],["Temperature",["8310-5"]]];
+    const measurementCategories=[...measurementSpecs.map(([name])=>name),"Other vital signs","Laboratory results","Other observations"];
+    function measurementCategory(o){
+      const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);
+      const known=measurementSpecs.find(([,cs])=>cs.some(x=>codes.includes(x)));
+      if(known)return known[0];
+      const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));
+      // A documented vital sign never belongs in a laboratory section.
+      return cats.includes("vital-signs")?"Other vital signs":cats.includes("laboratory")?"Laboratory results":"Other observations";
+    }
+    function observationGroups(rows,getResource=value=>value){
+      const groups=new Map();
+      rows.forEach((item,index)=>{
+        const o=getResource(item),category=measurementCategory(o);
+        const generic=["Other vital signs","Laboratory results","Other observations"].includes(category);
+        const key=category+"|"+(generic?observationHistoryType(o,category,index):category);
+        const title=generic?(codeText(o.code)||"Unidentified observation"):category;
+        if(!groups.has(key))groups.set(key,{category,title,rows:[]});
+        groups.get(key).rows.push({item,index,at:observationDateInfo(o).at});
+      });
+      return [...groups.values()].sort((a,b)=>measurementCategories.indexOf(a.category)-measurementCategories.indexOf(b.category)||a.title.localeCompare(b.title)).map(g=>({...g,rows:g.rows.sort((a,b)=>b.at-a.at||a.index-b.index).map(x=>x.item)}));
+    }
     function buildHealthPicker(data){
-      const specs=[["Height",["8302-2"]],["Weight",["29463-7","3141-9"]],["BMI",["39156-5"]],["Blood pressure",["85354-9","55284-4","8480-6","8462-4"]],["Heart rate",["8867-4"]],["Respiratory rate",["9279-1"]],["Oxygen saturation",["2708-6","59408-5"]],["Temperature",["8310-5"]]];
-      const buckets=new Map(specs.map(([n])=>[n,[]]));["Other vital signs","Laboratory results","Other observations"].forEach(n=>buckets.set(n,[]));
+      const buckets=new Map(measurementCategories.map(n=>[n,[]]));
       function refreshObservationBuckets(){
         // Rebuild the preview from the currently loaded clinical results, not a previous grouping.
         // Retain the bucket arrays so the selector getters continue to reference them.
         buckets.forEach(rows=>{rows.length=0;});
-        data.results.forEach(o=>{const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);const match=specs.find(([,cs])=>cs.some(x=>codes.includes(x)));const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));buckets.get(match?match[0]:cats.includes("laboratory")?"Laboratory results":cats.includes("vital-signs")?"Other vital signs":"Other observations").push(o);});
+        data.results.forEach(o=>buckets.get(measurementCategory(o)).push(o));
       }
       refreshObservationBuckets();
       let defs=[["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",()=>getReportedStatements(),x=>codeText(x.medicationCodeableConcept)+" · Patient-reported status: "+x.status+" · "+(x.note||[]).map(n=>n.text).join("; ")],["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine])];
@@ -3746,7 +3767,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const grid=document.createElement("div");grid.className="health-grid";host.append(grid);
       const left=document.createElement("div"),right=document.createElement("div");grid.append(left,right);
       const selected=new Set(),controls=new Map();let measurementHistory="5";
-      const selectedRows=(name,key,rows)=>key==="results"?limitObservationHistory(rows,name,measurementHistory):rows.slice();
+      const selectedRows=(name,key,rows)=>key==="results"?observationGroups(limitObservationHistory(rows,name,measurementHistory)).flatMap(g=>g.rows):rows.slice();
       const heading=document.createElement("h3");heading.textContent="Choose health information";left.append(heading);
       const availability=document.createElement("p");availability.className="muted";availability.textContent="Not available means information was not returned or could not be retrieved. It does not mean the patient has no such conditions, allergies or medications.";left.append(availability);
       const historyField=document.createElement("fieldset");historyField.className="measurement-history-selector";
@@ -3836,8 +3857,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       const measurementGroup=document.createElement("section");measurementGroup.className="measurement-categories";left.append(measurementGroup);
       const measurementHeading=document.createElement("h4");measurementHeading.textContent="Measurements and test results";measurementGroup.append(measurementHeading,historyField);
       defs.filter(d=>d[1]==="results").forEach(d=>categoryChoice(d,measurementGroup));
-      shortcut("height, weight & BMI",specs.slice(0,3).map(([n])=>n),measurementGroup);
-      shortcut("vital signs",specs.slice(3).map(([n])=>n).concat("Other vital signs"),measurementGroup);
+      shortcut("height, weight & BMI",measurementSpecs.slice(0,3).map(([n])=>n),measurementGroup);
+      shortcut("vital signs",measurementSpecs.slice(3).map(([n])=>n).concat("Other vital signs"),measurementGroup);
       includeReconciliation.onchange=draw;
       button("Refresh preview",()=>{
         draw();
@@ -3857,7 +3878,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         if(out.selectedSections.includes("results")){
           out.measurementHistory=measurementHistoryLabel(measurementHistory);
           const returned=defs.filter(d=>d[1]==="results"&&selected.has(d[0])&&selectable(d)).reduce((n,d)=>n+d[2]().length,0);
-          out.importNotes.push("Measurement history: "+out.measurementHistory+". "+out.results.length+" of "+returned+" returned observations in selected categories are included, grouped per test or measurement type across linked sources. Latest recorded measurement dates first; issued dates used only when measurement dates are unavailable. Undated entries follow dated records. This is not a complete health history. Other selected clinical categories are not limited.");
+          out.importNotes.push("Measurement history: "+out.measurementHistory+". "+out.results.length+" of "+returned+" returned observations in selected categories are included, grouped per test or measurement type across linked sources. Grouped by measurement or test type, newest recorded measurement dates first within each group; issued dates used only when measurement dates are unavailable. Undated entries follow dated records. This is not a complete health history. Other selected clinical categories are not limited.");
         }
         if(data.multi){
           const current=sourceTitle(data.kind),earlier=activeSources.find(src=>src.kind!==data.kind);
@@ -4003,7 +4024,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       var immunizations = data.immunizations.map(clinicalEntry);
       var results = data.results.map(clinicalEntry);
       // Keep the document's clinical resources in the same sequence as its sections.
-      entries = entries.concat(medications, allergies, problems, immunizations, results);
+      entries = entries.concat(medications, allergies, problems, immunizations, observationGroups(results,item=>item.resource).flatMap(g=>g.rows));
       // Link exported resources back to their original source. Relative references
       // must not inadvertently connect records from two different FHIR servers.
       const clinicalEntrySets={problems,allergies,immunizations,results};
@@ -4089,6 +4110,39 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         return [...groups].map(([label,group])=>({...section(title,code,group),title:title+" — "+label}));
       }
 
+      // Separate IPS vital signs from laboratory results. Use a neutral section
+      // for other observations; do not mislabel them as diagnostic laboratory tests.
+      // Preserve full Observation resources and original source provenance.
+      const observationRows=results.map((item,i)=>({item,source:data.clinicalRecordSources?.results?.[i]?.label||(!data.multi?data.source:null)||"Source not recorded"}));
+      const selectedMeasurementNames=(data.selectedNames||[]).filter(name=>measurementCategories.includes(name));
+      const observationsByGroup=observationGroups(observationRows,row=>row.item.resource);
+      function observationSection(title,code,predicate){
+        const groups=observationsByGroup.filter(g=>predicate(g.category));
+        const rows=groups.flatMap(g=>g.rows);
+        if(!rows.length&&!selectedMeasurementNames.some(predicate))return null;
+        const referenceRows=rows.map(row=>row.item);
+        const sec=code?section(title,code,referenceRows):{title,...(referenceRows.length?{entry:referenceRows.map(item=>({reference:item.fullUrl}))}:{emptyReason:{text:"No information available"}})};
+        const detail=groups.map(g=>{
+          const lines=g.rows.map(({item,source})=>{
+            const o=item.resource,date=observationDateInfo(o);
+            const name=codeText(o.code)||"Result",line=resultLine(o);
+            const value=line.startsWith(name+": ")?line.slice(name.length+2):line;
+            const recorded=date.value?(date.label==="Measured"?date.value:date.value+" ("+date.label+")"):date.label;
+            const flags=[...(o.interpretation||[]).map(codeText),...(o.component||[]).flatMap(c=>(c.interpretation||[]).map(flag=>(codeText(c.code)||"Component")+": "+codeText(flag)))].filter(Boolean).join("; ");
+            return "<tr><td>"+xmlText(recorded)+"</td><td>"+xmlText(name)+"</td><td>"+xmlText(value)+"</td><td>"+xmlText(flags||"—")+"</td><td>"+xmlText(source)+"</td></tr>";
+          }).join("");
+          return "<h3>"+xmlText(g.title)+"</h3><table border=\"1\" cellpadding=\"4\" cellspacing=\"0\"><thead><tr><th>Recorded date/time</th><th>Measurement / test</th><th>Result</th><th>Flag</th><th>Source</th></tr></thead><tbody>"+lines+"</tbody></table>";
+        }).join("");
+        const unavailable=selectedMeasurementNames.filter(name=>predicate(name)&&!groups.some(g=>g.category===name));
+        sec.text={status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml"><p>'+xmlText((data.measurementHistory?data.measurementHistory+". ":"")+"Grouped by measurement or test type; newest dates first within each group. Original dates and units retained.")+'</p>'+detail+(unavailable.length?'<p>'+xmlText("No records returned for: "+unavailable.join(", ")+".")+'</p>':"")+'</div>'};
+        return sec;
+      }
+      const vital=category=>category!=="Laboratory results"&&category!=="Other observations";
+      const observationSections=[
+        observationSection("Vital signs and body measurements","8716-3",vital),
+        observationSection("Laboratory results","30954-2",category=>category==="Laboratory results"),
+        observationSection("Other observations",null,category=>category==="Other observations")
+      ].filter(Boolean);
       var composition = {
         resourceType: "Composition",
         status: "final",
@@ -4103,7 +4157,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           [["allergies"],sourceSections("allergies","Allergies and intolerances","48765-2",allergies)],
           [["problems"],sourceSections("problems","Problems","11450-4",problems)],
           [["immunizations"],sourceSections("immunizations","Immunizations","11369-6",immunizations)],
-          [["results"],sourceSections("results",data.measurementHistory?"Results — "+data.measurementHistory:"Results","30954-2",results)]
+          [["results"],observationSections]
         ].filter(([keys])=>!data.selectedSections||keys.some(k=>data.selectedSections.includes(k))).flatMap(([,sections])=>sections)
       };
       if(provenance.length)composition.section.push({title:"Imported prescription source information",text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+originXhtml+'</div>'},entry:provenance.map(item=>({reference:item.fullUrl}))});

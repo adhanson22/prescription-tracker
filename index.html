@@ -985,7 +985,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       document.getElementById("connect-another-record").textContent=data.clinicalImports.length<2?"Connect another health record":"Manage connected health records";
       const feedback=importFeedbackDetails(data.clinicalImports,data.medications,mode,message),box=document.getElementById("import-feedback");
       box.classList.toggle("warning",feedback.warning);document.getElementById("import-feedback-title").textContent=feedback.title;document.getElementById("import-feedback-detail").textContent=feedback.detail;
-      document.getElementById("continue-import").onclick=()=>{box.hidden=true;document.getElementById("portal-nav")?.querySelector('[aria-current="page"]')?.focus();};box.hidden=false;
+      document.getElementById("continue-import").onclick=()=>{box.hidden=true;const nav=document.getElementById("portal-nav"),medications=nav?.querySelector('button[aria-label="My Medications"]');medications?.click();(medications||nav?.querySelector('[aria-current="page"]'))?.focus();};box.hidden=false;
     }
     // Display patient demographics and imported clinical resources.
     function showSummary(data,feedbackMode="import",feedbackMessage="") {

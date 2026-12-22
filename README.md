@@ -44,9 +44,15 @@ Patient records and counts can vary. A calendar with no reminders initially is e
 
 ### Option 3 — Custom SMART Health IT sandbox patient
 
-1. In the [SMART Launcher](https://launch.smarthealthit.org/), choose FHIR R4 and Patient Standalone Launch. Select or configure a synthetic patient, then copy the simulator's Server's FHIR Base URL.
-2. From the application welcome screen, select Sign in and expand **Connect custom SMART sandbox patient**. Paste the FHIR Base URL and select **Connect**.
-3. Complete sandbox authorization. Confirm that the imported source, patient name and returned prescription count match the intended fictional record.
+Reviewers may select any available synthetic patient through the standard SMART Health IT connection (Option 1). Use the custom connection when you want to select or configure a specific fictional patient using the SMART Launcher.
+
+1. From the application welcome screen, select **Sign in**, then expand **Connect custom SMART sandbox patient**.
+2. Select **Open SMART Health IT Launcher** above the FHIR Base URL field, or open the [SMART Health IT Launcher](https://launch.smarthealthit.org/) directly. The launcher opens in a new tab.
+3. Choose FHIR R4 and Patient Standalone Launch. Select or configure a synthetic patient, then copy the simulator's **Server's FHIR Base URL**.
+4. Return to My Medication Manager, paste the FHIR Base URL and select **Connect**.
+5. Complete sandbox authorization. Confirm that the imported source, patient name and returned prescription count match the intended fictional record.
+
+The same launcher link is available in **My Connected Health Records** when adding another record for the same fictional patient.
 
 ### Optional two-source medication reconciliation scenario
 
@@ -54,14 +60,31 @@ This optional scenario uses independently established records for the same ficti
 
 1. Import the Epic synthetic patient using Option 2 (or begin with the corresponding SMART patient).
 2. Open **My Connected Health Records**, or select **Connect another health record**.
-3. To add the corresponding custom SMART patient, paste its simulator FHIR Base URL in **Custom SMART patient FHIR Base URL** and select **Connect custom SMART patient**. If starting with SMART, select the Epic connection instead.
+3. To add the corresponding custom SMART patient, use **Open SMART Health IT Launcher** if you need to obtain its simulator FHIR Base URL. Paste the URL in **Custom SMART patient FHIR Base URL** and select **Connect custom SMART patient**. If starting with SMART, select the Epic connection instead.
 4. Authorize the second source. Confirm linkage only after independently establishing that both records represent the same fictional person. The app requires matching normalized names and full dates of birth and explicit confirmation; mismatches are blocked.
 5. A successful combined import displays both source labels and returned prescription counts. In My Medications, review the individual source prescriptions, potential overlaps and differences between EHR statuses and patient-reported use. Earlier imports are temporary snapshots, not simultaneous live EHR connections.
 
-### Try the medication reminder and sharing workflows
+### Explore the application's medication management and sharing features
 
-- **Medication reminders:** Review an eligible active prescription in My Medications, confirm that the fictional patient is taking it and confirm a reminder schedule consistent with the current instructions. Alternatively, use Add Medication to enter a fictional medication or supplement with confirmed demo instructions. Return to Today's Schedule to view the reminder. Alert Center includes Enable medication reminders and Test notification.
-- **Kill the Clipboard:** In My Health Information, select clinical categories, choose the measurement history limit and refresh the preview. Select Go to SMART Health Link QR, then **Create health summary QR (demo)**. Confirm sharing of the selected synthetic information and identity. Scan the QR code or open its displayed viewer link to review the recipient's summary.
+After completing any supported launch option, reviewers can explore the following workflows using synthetic patient data. Not every synthetic record will contain all categories of information or potential medication discrepancies.
+
+| Feature | Instructions | Expected result |
+| --- | --- | --- |
+| Review imported medications | Open **My Medications** and expand an active or past prescription. | View the source EHR, original prescription information, recorded status and instructions where available. |
+| Confirm current medication use | Review whether the fictional patient takes each prescription, selecting Yes/Taking, No/Not taking or Unsure as applicable. | The patient's reported use is distinguished from the original EHR prescription status. |
+| Review and report discrepancies | Review flagged potential reconciliation concerns, or select **Report a discrepancy** under an appropriate prescription. Choose the applicable issue, enter fictional notes if desired, and select **Save local discrepancy**. | The concern is documented locally and can be summarized in the selected shared health information. The original EHR order remains unchanged. |
+| Prepare provider communication | Select **Contact my healthcare provider (demo)** and review the intended recipient and draft. | A local draft is available for review. **No message is sent.** The patient must contact the provider independently using a verified recipient and approved communication channel. |
+| Add medications and supplements | Select **+ Add Medication** and enter a fictional prescription, over-the-counter medication or supplement. | The entry appears as patient-reported information, distinguished from imported EHR prescriptions. |
+| Schedule medication reminders | For an eligible prescription or self-reported medication, confirm the current fictional instructions and configure a supported frequency and time. | Confirmed reminders appear on the medication calendar. Unresolved or ineligible records remain unscheduled. |
+| View the medication calendar | Open **Today's Schedule** and switch between **Daily** and **Weekly** views. | Scheduled reminders and recorded medication activity appear in the calendar. |
+| Record medication activity | For an eligible fictional occurrence, select **Record dose taken**, enter the actual administration time and save. Alternatively, use **Record missed dose** for an eligible dose not taken. | The calendar and medication history record the reported activity. Recording a missed dose does not change future reminders. |
+| Configure medication alerts | Open **Alert Center**, use **Enable medication reminders**, and select **Test notification**. Grant browser notification permission if prompted. | Supported notification channels can be tested. Reminders depend on the signed-in page remaining active. |
+| Save the demo medication setup | Select **Save demo schedule**, or enable the optional fictional schedule-saving setting in My Medications. | Eligible unchanged schedules, patient-reported entries, discrepancy information and dose history can be restored in the same browser after reconnecting the same synthetic patient and sources. Changes to source prescriptions may require review. |
+| Review selected health information | Open **My Health Information – SMART Health Link**, choose clinical categories and a measurement history limit, and refresh the preview. | Selected records and available measurement history appear, including medication reconciliation concerns when selected. |
+| Share selected health information | Select **Go to SMART Health Link QR**, then **Create health summary QR (demo)**. Confirm sharing of the selected synthetic information and identity. Scan the QR or open its displayed viewer link. | The recipient can view the selected health information without requiring the patient to transcribe available records manually. |
+| Reset the demonstration | Select **Reset demo** when finished, if desired. | The fictional patient's saved local setup and history are cleared without changing original EHR records. |
+
+All local reminder and dose-recording actions are for demonstration only and do not constitute dosing advice or clinical confirmation. The medication reconciliation and sharing workflows support, but do not replace, clinician review.
 
 ### Troubleshooting and reset
 

@@ -4132,7 +4132,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         const rows=groups.flatMap(g=>g.rows);
         if(!rows.length&&!selectedMeasurementNames.some(predicate))return null;
         const referenceRows=rows.map(row=>row.item);
-        const sec=code?section(title,code,referenceRows):{title,...(referenceRows.length?{entry:referenceRows.map(item=>({reference:item.fullUrl}))}:{emptyReason:{text:"No information available"}})};
+        const unavailable=selectedMeasurementNames.filter(name=>predicate(name)&&!groups.some(g=>g.category===name));
+        const missingMessage="No records are available for the following selected measurement categories: "+(unavailable.length?unavailable.join(", "):title)+". This does not confirm that the measurements or tests were not performed or that results are normal.";
+        const sec=section(title,code,referenceRows,missingMessage);
+        if(!referenceRows.length)return sec;
         const detail=groups.map(g=>{
           const lines=g.rows.map(({item,source})=>{
             const o=item.resource,date=observationDateInfo(o);
@@ -4144,8 +4147,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
           }).join("");
           return "<h3>"+xmlText(g.title)+"</h3><table border=\"1\" cellpadding=\"4\" cellspacing=\"0\"><thead><tr><th>Recorded date/time</th><th>Measurement / test</th><th>Result</th><th>Flag</th><th>Source</th></tr></thead><tbody>"+lines+"</tbody></table>";
         }).join("");
-        const unavailable=selectedMeasurementNames.filter(name=>predicate(name)&&!groups.some(g=>g.category===name));
-        sec.text={status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml"><p>'+xmlText((data.measurementHistory?data.measurementHistory+". ":"")+"Grouped by measurement or test type; newest dates first within each group. Original dates and units retained.")+'</p>'+detail+(unavailable.length?'<p>'+xmlText("No records returned for: "+unavailable.join(", ")+".")+'</p>':"")+'</div>'};
+        sec.text={status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml"><p>'+xmlText((data.measurementHistory?data.measurementHistory+". ":"")+"Grouped by measurement or test type; newest dates first within each group. Original dates and units retained.")+'</p>'+detail+(unavailable.length?'<p>'+xmlText(missingMessage)+'</p>':"")+'</div>'};
         return sec;
       }
       const vital=category=>category!=="Laboratory results"&&category!=="Other observations";
@@ -4154,6 +4156,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         observationSection("Laboratory results","30954-2",category=>category==="Laboratory results"),
         observationSection("Other observations",null,category=>category==="Other observations")
       ].filter(Boolean);
+      const selectedMedicationCategories=[];
+      if(!data.selectedSections||data.selectedSections.includes("medications"))selectedMedicationCategories.push("No imported prescription records are available in the selected health records.");
+      if(!data.selectedSections||data.selectedSections.includes("reportedStatements"))selectedMedicationCategories.push("No patient-reported medication or supplement entries were included.");
+      const emptyMedicationMessage=selectedMedicationCategories.join(" ")+" This does not confirm that the patient is not taking medications or supplements. Verify the current medication list with the patient and their healthcare records.";
       var composition = {
         resourceType: "Composition",
         status: "final",
@@ -4164,7 +4170,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+(flags.length?'<p><strong>Medication reconciliation and possible overlaps</strong></p>'+reconciliationXhtml(flags):"")+'<p>'+xmlText("Selected returned records only; not a complete clinical record. Source: "+(data.source||"SMART sandbox")+". Categories: "+(data.selectedNames||[]).join(", ")+".")+'</p>'+((data.importNotes||[]).length?'<p><strong>Source, selection and retrieval notes</strong></p><ul>'+data.importNotes.map(note=>"<li>"+xmlText(note)+"</li>").join("")+"</ul>":"")+originXhtml+'</div>'},
         author: [{ display: "SMART Patient App" }],
         section: [
-          [["medications","reportedStatements"],[section("Medications (including patient-reported medications when selected)","10160-0",medications)]],
+          [["medications","reportedStatements"],[section("Medications (including patient-reported medications when selected)","10160-0",medications,emptyMedicationMessage)]],
           [["allergies"],sourceSections("allergies","Allergies and intolerances","48765-2",allergies)],
           [["problems"],sourceSections("problems","Problems","11450-4",problems)],
           [["immunizations"],sourceSections("immunizations","Immunizations","11369-6",immunizations)],
@@ -4214,12 +4220,23 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       return { fullUrl: "urn:uuid:" + crypto.randomUUID(), resource: copy };
     }
 
-    function section(title, code, entries) {
-      var section = { title: title, code: loinc(code, title) };
+    function section(title, code, entries, emptyMessage) {
+      var section = { title: title, ...(code?{code:loinc(code,title)}:{}) };
       if (entries.length) {
         section.entry = entries.map(function (item) { return { reference: item.fullUrl }; });
       } else {
-        section.emptyReason = { text: "No information available" };
+        // The absence of returned records is not a positive clinical assertion.
+        // Always include narrative for an empty selected section so a receiving
+        // viewer can display meaningful information rather than an empty screen.
+        const messages={
+          "48765-2":"No allergy or intolerance records are available in the selected health records. Allergy status is unknown in this summary. This does not confirm that the patient has no allergies or intolerances. Verify with the patient and their healthcare records.",
+          "11450-4":"No health condition or problem records are available in the selected health records. This does not confirm that the patient has no health conditions. Verify with the patient and their healthcare records.",
+          "11369-6":"No vaccination records are available in the selected health records. This does not establish that the patient is unvaccinated. Verify vaccination history with the patient and available healthcare records.",
+          "10160-0":"No medication information is available in the selected health records. This does not establish that the patient is not taking medications or supplements. Verify the current medication list."
+        };
+        const message=emptyMessage||messages[code]||"No information is available in the selected health records. The information may be incomplete; do not assume clinical absence.";
+        section.emptyReason={coding:[{system:"http://terminology.hl7.org/CodeSystem/list-empty-reason",code:"unavailable",display:"Unavailable"}],text:"Information not available in selected records"};
+        section.text={status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml"><p><strong>Information not available</strong></p><p>'+xmlText(message)+'</p></div>'};
       }
       return section;
     }

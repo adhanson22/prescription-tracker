@@ -3639,7 +3639,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         data.results.forEach(o=>{const codes=(o.code?.coding||[]).filter(x=>x.system==="http://loinc.org").map(x=>x.code);const match=specs.find(([,cs])=>cs.some(x=>codes.includes(x)));const cats=(o.category||[]).flatMap(x=>(x.coding||[]).map(y=>y.code));buckets.get(match?match[0]:cats.includes("laboratory")?"Laboratory results":cats.includes("vital-signs")?"Other vital signs":"Other observations").push(o);});
       }
       refreshObservationBuckets();
-      let defs=[["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",()=>getReportedStatements(),x=>codeText(x.medicationCodeableConcept)+" · Patient-reported status: "+x.status+" · "+(x.note||[]).map(n=>n.text).join("; ")],["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine])];
+      let defs=[["Imported prescriptions","medications",()=>data.medications,x=>medicationName(x)+" · "+(x.status||"Unknown status")+" · "+sourceLabel(x)],["Patient-reported medications and supplements","reportedStatements",()=>getReportedStatements(),x=>codeText(x.medicationCodeableConcept)+" · Patient-reported status: "+x.status+" · "+(x.note||[]).map(n=>n.text).join("; ")],["Allergies and intolerances","allergies",()=>data.allergies,x=>codeText(x.code)+" — "+(x.reaction||[]).flatMap(r=>(r.manifestation||[]).map(codeText)).join(", ")],["Health conditions","problems",()=>data.problems,x=>codeText(x.code)+" · "+(codeText(x.clinicalStatus)||"Status not recorded")],["Vaccinations","immunizations",()=>data.immunizations,x=>codeText(x.vaccineCode)],...Array.from(buckets,([n,rows])=>[n,"results",()=>rows,resultLine])];
       const categoryType={allergies:"AllergyIntolerance",problems:"Condition",immunizations:"Immunization",results:"Observation"};
       // Availability is evaluated for each source independently. An empty or
       // rejected search in the current EHR must not hide records from another.
@@ -3947,7 +3947,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
       var medications = imported.concat(reportedEntries);
       var immunizations = data.immunizations.map(clinicalEntry);
       var results = data.results.map(clinicalEntry);
-      entries = entries.concat(problems, allergies, medications, immunizations, results);
+      // Keep the document's clinical resources in the same sequence as its sections.
+      entries = entries.concat(medications, allergies, problems, immunizations, results);
       // Link exported resources back to their original source. Relative references
       // must not inadvertently connect records from two different FHIR servers.
       const clinicalEntrySets={problems,allergies,immunizations,results};
@@ -4043,9 +4044,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--teal)}
         text:{status:"generated",div:'<div xmlns="http://www.w3.org/1999/xhtml">'+(flags.length?'<p><strong>Medication reconciliation and possible overlaps</strong></p>'+reconciliationXhtml(flags):"")+'<p>'+xmlText("Selected returned records only; not a complete clinical record. Source: "+(data.source||"SMART sandbox")+". Categories: "+(data.selectedNames||[]).join(", ")+".")+'</p>'+((data.importNotes||[]).length?'<p><strong>Source, selection and retrieval notes</strong></p><ul>'+data.importNotes.map(note=>"<li>"+xmlText(note)+"</li>").join("")+"</ul>":"")+originXhtml+'</div>'},
         author: [{ display: "SMART Patient App" }],
         section: [
-          [["problems"],sourceSections("problems","Problems","11450-4",problems)],
-          [["allergies"],sourceSections("allergies","Allergies and intolerances","48765-2",allergies)],
           [["medications","reportedStatements"],[section("Medications (including patient-reported medications when selected)","10160-0",medications)]],
+          [["allergies"],sourceSections("allergies","Allergies and intolerances","48765-2",allergies)],
+          [["problems"],sourceSections("problems","Problems","11450-4",problems)],
           [["immunizations"],sourceSections("immunizations","Immunizations","11369-6",immunizations)],
           [["results"],sourceSections("results",data.measurementHistory?"Results — "+data.measurementHistory:"Results","30954-2",results)]
         ].filter(([keys])=>!data.selectedSections||keys.some(k=>data.selectedSections.includes(k))).flatMap(([,sections])=>sections)

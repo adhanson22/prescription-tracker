@@ -69,25 +69,37 @@ All demonstrations must use synthetic patient data only.
 
 ### Who it is for
 
-My Medication Manager is intended for patients who manage one or more medications, particularly those receiving care from multiple healthcare organizations. It supports medication organization, review of current use, reminders and communication with healthcare professionals.
+My Medication Manager is a patient-facing application designed for individuals managing one or more medications, particularly those receiving care from multiple healthcare providers and healthcare organizations or managing complex medication regimens. It supports patients in organizing their medication information, reviewing current medication use, identifying potential discrepancies, managing personalized medication reminders and sharing selected health information with healthcare professionals.
 
 ### What problem it addresses
 
-Medication reconciliation was a key issue discussed in the course. When patients receive care from different healthcare organizations, medication records can be fragmented across EHRs. A prescription listed as active may no longer reflect current use, different systems may contain potentially overlapping prescriptions, and medications prescribed elsewhere, over-the-counter products and supplements may be missing.
+Medication reconciliation is a significant challenge when patients receive care across multiple healthcare organizations. Prescription information may be fragmented across different electronic health record (EHR) systems, creating an incomplete or inconsistent representation of a patient's current medication regimen. Prescriptions listed as active may no longer reflect actual medication use, medications prescribed by different providers may contain overlapping active ingredients, and outside prescriptions, over-the-counter medications, vitamins and supplements may not be documented. These discrepancies and omissions can create potential patient safety risks, including unintended duplicate therapy, medication interactions and treatment decisions based on incomplete information.
 
-These discrepancies complicate medication reconciliation. Managing different reminder times adds another challenge, while new providers may repeatedly ask patients to reconstruct medication lists, allergies, conditions and other health information.
+Patients managing multiple medications may also face complex regimens with different administration times, dosing frequencies, treatment durations and instructions. Managing these varying requirements, remembering when medications were taken and tracking missed doses can create an additional burden for patients and increase the potential for medication administration errors.
 
-The app brings available records and patient-reported use together, highlights concerns for clinical review, supports confirmed reminders, and enables selective sharing. It supports — but does not independently complete — clinical reconciliation.
+Patients are also frequently asked to reconstruct their medication lists, allergies, medical conditions and other health information when seeking care from different healthcare professionals. Repeated information collection and manual transcription can contribute to omissions and inconsistencies.
+
+My Medication Manager leverages SMART on FHIR interoperability to bring available health records and patient-reported information together in a single patient-facing application. It identifies potential medication discrepancies for clinical review, supports ongoing medication management through personalized reminders, calendars, notifications and medication history, and enables patient-directed information sharing through its Kill the Clipboard functionality. The application is designed to support patient safety, engagement and medication reconciliation while preserving the original EHR records and the healthcare professional's responsibility for clinical decisions.
 
 ### What the user can do with it
 
-- **Connect health records:** Import available prescription and clinical records from SMART Health IT or Epic and link separately authorized records for the same fictional patient.
-- **Review and reconcile medications:** Compare original prescriptions and current-use reports (Taking, Not taking, Unsure), recognize potential duplicate or ingredient-overlap concerns, and record discrepancies for provider review. A patient may prepare a contact draft but must contact their provider directly.
-- **Manage reminders:** Review instructions, confirm eligible medication reminders, choose daily/weekly calendar views, edit times when supported, and record actual or missed doses. Unresolved concerns that prevent a safe schedule remain paused.
-- **Add patient-reported medications:** Record prescriptions obtained elsewhere, over-the-counter medications and supplements; indicate initiation or discontinuation dates when known, and retain local dose history.
-- **Receive notifications:** Configure supported browser notifications, sounds and vibration while the signed-in page is active. Browser notifications do not reveal the patient's identity or medication name, and clicking one opens the calendar without recording administration.
-- **Access medication information:** Open MedlinePlus education links when available.
-- **Kill the Clipboard:** Review and select imported prescriptions, patient-reported entries, allergies, conditions, vaccination records and observations; choose which measurement history to share; generate a SMART Health Link QR code containing selected information and medication reconciliation concerns.
+- **Connect health records:** Retrieve available prescriptions and clinical information from SMART Health IT or Epic and consolidate separately authorized health records for the same fictional patient.
+
+- **Support medication reconciliation:** Compare original EHR prescription records with patient-reported medication use (Taking, Not taking or Unsure). Identify potential duplicate prescriptions, ingredient overlaps, outdated prescription information and other discrepancies. Document concerns for healthcare professional review and prepare provider communication drafts when needed. Patients must contact their healthcare providers independently.
+
+- **Add patient-reported medications and supplements:** Record prescriptions obtained outside connected healthcare organizations, over-the-counter medications, vitamins and supplements. Document reported start and discontinuation dates when available.
+
+- **Manage medication schedules and reminders:** Configure personalized reminders based on confirmed medication instructions, including supported daily, weekly, hourly interval and as-needed workflows. View daily and weekly calendars, update eligible reminder settings and manage multiple medication schedules in one place.
+
+- **Track medication activity:** Record actual administration times and missed doses, review medication history and adjust future reminders when supported by confirmed instructions.
+
+- **Receive medication notifications:** Configure supported browser notifications, sounds and vibration while the signed-in application page remains active. Browser notifications do not disclose the patient's identity or medication name. Selecting a notification opens the medication calendar without automatically recording medication administration.
+
+- **Save and restore medication information:** Optionally retain eligible medication schedules, patient-reported entries, discrepancy information, preferences and dose history in the same browser for subsequent synthetic demonstration sessions.
+
+- **Access medication education:** Use integrated MedlinePlus links to access medication information when available.
+
+- **Kill the Clipboard:** Select and review imported prescriptions, patient-reported medications and supplements, medication reconciliation concerns, allergies, conditions, vaccinations, vital signs and laboratory results. Customize the measurement history and generate a SMART Health Link QR code that allows healthcare professionals to review selected information without requiring the patient to manually transcribe it.
 
 ### What was added or improved beyond the starter app
 

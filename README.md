@@ -280,18 +280,68 @@ sequenceDiagram
 
 - [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html)
 - [SMART on FHIR JavaScript Client Library](https://docs.smarthealthit.org/client-js/)
+
 ## Requirement 4: Accurate and understandable information
 
-The application distinguishes between the EHR's original prescription status, what the patient reports taking, and whether a reminder has been enabled. An active prescription in the EHR does not necessarily establish that the patient is taking it. Original medication product descriptions, instructions and source information remain visible.
+### Presentation of health information
 
-Reconciliation concerns have explanatory labels and red indicators; possible overlaps or ingredient matches are marked for review rather than treated as confirmed duplicate treatment. Prescription information and patient-reported use remain separate. If instructions are missing or inconsistent, reminders are paused until supported current instructions are separately confirmed. A local discrepancy report cannot change the EHR or confirm a clinical decision.
+My Medication Manager presents health information through a patient-facing interface with clearly labelled navigation, expandable medication records, calendar views, visual status indicators and organized health information categories.
 
-For clinical information, dates, units, recorded results, and source labels are retained. The app distinguishes a category that returned no records from an unsuccessful or unsupported search or an incomplete response. Missing information is presented as **Not recorded** or **Not available**, as appropriate. An empty allergy section does not imply no known allergies, and missing lab results do not imply normal results. Search warnings and retrieval limitations are also included in shared summaries when relevant.
+The application distinguishes between:
 
-Measurement history defaults to the last five available observations per distinct measurement or test type, with options for ten or all available. This affects the preview and the next QR only. It does **not** limit selected allergies, conditions, prescriptions, patient-reported medications or vaccinations. Vital signs and body measurements are distinguished from laboratory results and other observations. The receiving viewer controls its own layout; the document contains grouped narratives and structured records.
+- Original EHR prescription status.
+- Patient-reported medication use (Taking, Not taking or Unsure).
+- Medication reminder and dose-recording status.
+- Imported prescriptions and patient-reported medications or supplements.
+- Healthcare record sources and previously imported snapshots.
 
-Refreshing the preview applies choices to currently loaded records; it does not refresh the EHR. Reconnect to import newer records. The app is displaying selected returned information, not a complete longitudinal EHR.
+An active prescription in an EHR does not necessarily establish that the patient is currently taking it. Original medication names, strengths, dosage instructions, recorded treatment dates and originating healthcare record sources remain visible when available.
 
+Potential medication discrepancies, including possible duplicate prescriptions, overlapping active ingredients, ended documented treatment periods and differences between EHR-recorded status and patient-reported use, are highlighted through visual indicators and explanatory messages.
+
+These indicators identify potential medication reconciliation concerns rather than confirmed medication errors. Patients can document discrepancies for discussion with healthcare professionals without modifying the original EHR records.
+
+Medication reminders and daily or weekly calendar views distinguish scheduled reminders, recorded doses, skipped doses and missed or overdue doses. Actual administration times and medication history remain separate from the original prescription record.
+
+### Handling missing and unavailable information
+
+The application distinguishes between information that was not recorded, searches that returned no records, unsuccessful or unsupported requests, and responses that may be incomplete.
+
+Missing information is presented as **Not recorded** or **Not available**, as appropriate, rather than interpreted as a negative clinical finding.
+
+For example:
+
+| Missing or uncertain information | Application interpretation |
+| --- | --- |
+| No allergy records returned | Does not establish that the patient has no known allergies. |
+| No condition records returned | Does not establish that the patient has no medical conditions. |
+| No laboratory results returned | Does not indicate normal laboratory results. |
+| No matching prescription returned | Does not establish that the patient is not taking the medication. |
+| Missing or inconsistent medication instructions | Requires confirmation of current instructions before applicable reminders can be configured. |
+| EHR prescription listed as active | Does not independently confirm current medication use. |
+| Possible medication overlap | Indicates a potential reconciliation concern, not a confirmed duplicate treatment. |
+
+Import status indicators, explanatory messages and retrieval warnings communicate when health information may be incomplete or unavailable. Relevant limitations are also retained in the shared health summary.
+
+### Data limitations and selective presentation
+
+Clinical information is presented with available recorded values, dates, units and originating healthcare record sources. Vital signs, body measurements, laboratory results and other observations are organized by category and measurement type to support readability.
+
+Patients can select the five most recent measurements, ten most recent measurements or all available measurements per individual measurement or test type. The default is five.
+
+This measurement limit applies only to body measurements, vital signs, laboratory results and other observations. It does not restrict selected prescriptions, patient-reported medications and supplements, allergies, health conditions or vaccination records.
+
+The application communicates the following data limitations:
+
+- Returned information depends on the connected healthcare record sources, granted permissions and supported FHIR endpoints.
+- Previously imported health records are dated snapshots rather than simultaneous live EHR connections.
+- Refreshing the health information preview applies selections to currently loaded records; it does not retrieve updated EHR information.
+- Patient-reported information is not independently clinically verified.
+- Potential medication reconciliation concerns require appropriate professional review.
+- The selected health summary represents available and selected information, not a complete longitudinal health record.
+- External SMART Health Link viewers may control how shared information is organized and displayed.
+
+My Medication Manager is designed to support informed patient participation, medication reconciliation and communication with healthcare professionals while preserving the distinction between recorded clinical information, patient-reported information and application-generated indicators.
 ## Requirement 5: Responsible development
 
 ### Synthetic data and secret protection

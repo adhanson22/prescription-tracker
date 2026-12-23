@@ -123,10 +123,6 @@ The key contribution of My Medication Manager — V2 is the integration of **med
 
 ## Requirement 2: FHIR data retrieval and use
 
-The application connects to the **SMART Health IT R4 simulator** and, optionally, the **Epic FHIR R4 sandbox**. It retrieves resources in the context of the patient selected and authorized through the SMART workflow. The application makes read-only FHIR requests; local medication changes are not written back to the EHR.
-
-## Requirement 2: FHIR data retrieval and use
-
 **Supported sandboxes:**
 
 - SMART Health IT R4: `https://launch.smarthealthit.org/v/r4/sim/…/fhir`
@@ -139,7 +135,7 @@ The application retrieves synthetic patient data within the authorized SMART pat
 | FHIR R4 resource | Requests (all GET) | Used for |
 | --- | --- | --- |
 | Patient | `Patient/{id}` via `client.patient.read()` | Patient identity and demographics; validation of the authorized patient context. |
-| MedicationRequest | `MedicationRequest?patient={id}` | Imported prescriptions, recorded status, medication names and codes, dosage instructions, treatment dates, reconciliation review and reminder eligibility. |
+| MedicationRequest | `MedicationRequest?patient={id}` | Imported prescriptions, medication names and codes, recorded status, dosage instructions, treatment dates, reconciliation review and reminder eligibility. |
 | AllergyIntolerance | `AllergyIntolerance?patient={id}` | Allergy and intolerance information. |
 | Condition | `Condition?patient={id}`; Epic adds `&category=problem-list-item` | Health conditions and problem-list information. |
 | Immunization | `Immunization?patient={id}` | Vaccination history. |
@@ -151,7 +147,9 @@ The application retrieves synthetic patient data within the authorized SMART pat
 
 Clinical resources reference the associated Patient through `subject` (MedicationRequest, Condition and Observation) or `patient` (AllergyIntolerance and Immunization). The application validates these references against the authorized patient and source server. When records are imported from multiple sources, source-specific identifiers and originating EHR information are retained to prevent records with identical logical IDs from overwriting one another.
 
-MedicationRequest resources provide medication names, codes, recorded dosage instructions and status information for medication review and eligible reminder configuration. Observation resources are categorized using LOINC codes and FHIR categories, retaining available measurement dates, units and source information.
+MedicationRequest resources provide medication names, codes, recorded dosage instructions and status information for medication review, reconciliation support and eligible reminder configuration.
+
+Observation resources are categorized using LOINC codes and recorded FHIR categories, retaining available measurement dates, units, results and source information. Complete Observation resources, including blood pressure panel components, are preserved in the selected export.
 
 Patient-reported medications are maintained locally and separately from imported prescriptions. When selected for sharing, they are represented as locally generated FHIR MedicationStatement resources in the exported health summary. These resources are not written back to the originating EHR.
 
@@ -159,10 +157,10 @@ Patient-reported medications are maintained locally and separately from imported
 
 FHIR retrieval and processing are implemented in [`index.html`](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html).
 
-- [`initializeConnection()`, lines 772–784](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L772-L784) obtains the authorized SMART client.
-- [`loadSummary()`, lines 833–845](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L833-L845) obtains the authorized patient ID and FHIR server URL, retrieves the Patient resource and requests the associated clinical resources.
-- [`search()`, lines 914–928](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L914-L928) performs authorized FHIR searches, processes paginated responses and validates patient references.
-- [Medication matching and cross-source screening, lines 1063–1126](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L1063-L1126) compares available medication codes, normalized names and identifiable ingredient combinations to flag potential discrepancies without modifying the original prescriptions.
+- `initializeConnection()` obtains the authorized SMART client and initiates the retrieval of patient records.
+- `loadSummary()` obtains the authorized patient ID and FHIR server URL, retrieves the Patient resource and requests the associated clinical resources.
+- `search()` dynamically constructs authorized FHIR GET requests using the resource type, authorized patient identifier and applicable search category. It processes paginated responses, checks search warnings and validates patient references.
+- Medication matching and cross-source screening compare available medication codes, normalized product names and identifiable ingredient combinations to flag potential discrepancies without modifying the original prescriptions.
 
 ### Application architecture
 

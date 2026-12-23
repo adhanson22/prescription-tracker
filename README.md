@@ -191,13 +191,9 @@ My Medication Manager uses the SMART on FHIR JavaScript client library, `fhircli
 | PKCE | `pkceMode: "required"` | Same |
 | Authorization entry point | `launch.html` | `launch.html?source=epic` |
 
-The default SMART Health IT FHIR server base URL is generated in `launch.html` using a Base64url-encoded simulator launch configuration:
+The default SMART Health IT FHIR server base URL (`iss`) is generated automatically in `launch.html` using an encoded simulator configuration for patient standalone launch. The SMART client library uses this URL to discover the server's authorization and token endpoints.
 
-```
-https://launch.smarthealthit.org/v/r4/sim/WzMsIiIsIiIsIkFVVE8iLDAsMCwwLCIiLCIiLCIiLCIiLCIiLCIiLCIiLDAsMSwiIl0/fhir
-```
-
-The application also supports a custom SMART Health IT R4 simulator FHIR base URL generated through the SMART Health IT Launcher.
+The application also supports custom R4 simulator FHIR base URLs generated through the [SMART Health IT Launcher](https://launch.smarthealthit.org/). These FHIR base URLs are used programmatically and are not intended to serve as application launch pages.
 
 ### Requested scopes
 

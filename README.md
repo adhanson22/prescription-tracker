@@ -15,83 +15,58 @@ The application is a browser-based prototype hosted on GitHub Pages. It uses FHI
 
 | Item | Configuration |
 | --- | --- |
-| First URL to open | [https://adhanson22.github.io/prescription-tracker/](https://adhanson22.github.io/prescription-tracker/) |
+| First URL to open | [My Medication Manager — V2](https://adhanson22.github.io/prescription-tracker/) |
 | Supported sandboxes | SMART Health IT R4 and Epic MyChart FHIR R4 |
 | Launch mode | Patient standalone launch (SMART simulator launch type 3) |
-| Public settings to enter | None for the preconfigured SMART Health IT and Epic connections. A custom SMART patient requires the simulator's FHIR Base URL; Epic requires access to an authorized synthetic test account. Configuration is described in Requirement 3. |
-| Suggested synthetic patients | Any available SMART Health IT R4 synthetic patient; Camila Maria Lopez may be used to demonstrate the optional two-source scenario when corresponding records and authorized sandbox access are available. |
+| Public settings to enter | None for the preconfigured SMART Health IT and Epic connections. A custom SMART patient requires the simulator's FHIR Base URL. Epic requires access to an authorized synthetic test account. Configuration is described in Requirement 3. 
 
-There are two supported sandbox environments and three connection options. The custom SMART connection uses the SMART Health IT R4 simulator; it is not a third sandbox.
+The application supports SMART Health IT R4 and Epic MyChart FHIR R4, offering both standard and custom patient connections through the SMART Health IT sandbox.
 
-### Option 1 — SMART Health IT sandbox (recommended reviewer launch)
+### Steps to launch and explore the application
 
-1. Open [My Medication Manager — V2](https://adhanson22.github.io/prescription-tracker/) in a modern web browser with JavaScript enabled.
-2. On the welcome screen, select **Sign in**, then **Connect SMART Health IT sandbox**.
-3. On **Patient Login**, select an available synthetic patient and select **Login**. The simulator provides demo sign-in; no personal login credentials are needed.
-4. Review permissions on **Authorize App Launch**, then select **Approve**.
-5. The browser returns to the application. A successful connection displays the patient's name, the source, an import status and a returned prescription count, and opens **Today's Schedule**. Select **Continue** to open **My Medications** and review the imported prescriptions, potential reconciliation concerns and reminder options.
-6. In **My Medications**, inspect active and past imported prescriptions, when available. Expand a medication to see its recorded information and review options.
-7. Open **My Health Information – SMART Health Link**. Select **Imported prescriptions**, **Height**, and **Weight**, or other available clinical categories, then **Refresh preview**. The returned records appear under Selected health information. The default measurement history is the last five per measurement type; prescriptions are not restricted by that setting.
+1. Open [My Medication Manager — V2](https://adhanson22.github.io/prescription-tracker/) in a web browser.
 
-Patient records and counts can vary. A calendar with no reminders initially is expected until eligible medication instructions are reviewed and confirmed.
+2. On the welcome screen, select **Sign in**, then choose one of the following connection options:
 
-### Option 2 — Epic MyChart sandbox
+   - **Connect SMART Health IT sandbox (recommended):** On **Patient Login**, select an available synthetic patient and select **Login** using the simulator's demo authentication process. No personal login credentials are required. On **Authorize App Launch**, review the requested permissions and select **Approve** to authorize the application to access the selected patient's FHIR records.
 
-1. From the welcome screen, select **Sign in**, then **Connect Epic MyChart sandbox**.
-2. Sign in to Epic using an authorized synthetic test account. The MyChart authorization screen lists the application as **Personal Health & Medication Manager**, offered by A.F. Winter Group LLC, the developer’s own company. Review the third-party privacy disclosure and select **Continue** to proceed with authorization or **Deny access** to decline. Do not use a real patient account or publish test account passwords.
-3. After returning to the app, verify that the Epic source and prescription count appear. Other clinical categories may be incomplete or unavailable; inspect **My Connected Health Records** for details.
-4. Continue to My Medications or My Health Information as in Option 1.
+- **Connect Epic MyChart sandbox:** Sign in using an authorized synthetic Epic test account. The MyChart authorization screen lists the application as **Personal Health & Medication Manager**, offered by A.F. Winter Group LLC, the developer's own company. Review the third-party privacy disclosure and requested permissions, then approve access to authorize the application to retrieve the selected patient's FHIR records.
 
-### Option 3 — Custom SMART Health IT sandbox patient
+- **Connect custom SMART sandbox patient:** Expand the custom connection option and select **Open SMART Health IT Launcher**, or visit the [SMART Health IT Launcher](https://launch.smarthealthit.org/). Choose FHIR R4 and Patient Standalone Launch, select a synthetic patient, and copy the generated Server's FHIR Base URL. Return to My Medication Manager, paste the URL into the custom connection field and select **Connect**. Complete the simulator's demo authentication process, review the requested permissions and approve access to the selected patient's FHIR records.
 
-Reviewers may select any available synthetic patient through the standard SMART Health IT connection (Option 1). Use the custom connection when you want to select or configure a specific fictional patient using the SMART Launcher.
+3. **Success:** Following authorization, the application opens **Today's Schedule**, displaying the patient's name, connected health record source, import status and returned prescription count.
 
-1. From the application welcome screen, select **Sign in**, then expand **Connect custom SMART sandbox patient**.
-2. Select **Open SMART Health IT Launcher** above the FHIR Base URL field, or open the [SMART Health IT Launcher](https://launch.smarthealthit.org/) directly. The launcher opens in a new tab.
-3. Choose FHIR R4 and Patient Standalone Launch. Select or configure a synthetic patient, then copy the simulator's **Server's FHIR Base URL**.
-4. Return to My Medication Manager, paste the FHIR Base URL and select **Connect**.
-5. Complete sandbox authorization. Confirm that the imported source, patient name and returned prescription count match the intended fictional record.
+4. **Connect an additional health record (optional):** Select **Connect another health record** or open **My Connected Health Records** from the navigation menu. Choose an additional supported sandbox connection and complete authorization. Confirm that both records represent the same fictional patient. The application checks the patient's name and date of birth and requires explicit confirmation before linking records. Connect all intended health record sources before reviewing medications and configuring reminders.
 
-The same launcher link is available in **My Connected Health Records** when adding another record for the same fictional patient.
+5. Select **Continue** or open **My Medications**. Review automatically identified medication reconciliation concerns, including potential duplicate prescriptions, ingredient overlaps, ended treatment periods and older prescriptions that may require review. Expand active and past prescriptions to view their original details, originating EHR and recorded status. Indicate whether you are taking each medication, not taking it or unsure.
 
-### Optional two-source medication reconciliation scenario
+6. Select **Report a discrepancy** to document prescription concerns, when applicable, and select **Save local discrepancy**. Use **Contact my healthcare provider (demo)** to prepare a communication draft if clarification is needed. Messages are not sent. Contact your healthcare provider independently using a verified recipient and approved communication channel.
 
-This optional scenario uses independently established records for the same fictional person, such as Camila Maria Lopez. It requires authorized access to the Epic record and the corresponding custom SMART FHIR Base URL. Option 1 does not require either.
+7. Select **+ Add Medication** to enter additional fictional prescriptions, over-the-counter medications, vitamins or supplements that may not appear in your connected health records.
 
-1. Import the Epic synthetic patient using Option 2 (or begin with the corresponding SMART patient).
-2. Open **My Connected Health Records**, or select **Connect another health record**.
-3. To add the corresponding custom SMART patient, use **Open SMART Health IT Launcher** if you need to obtain its simulator FHIR Base URL. Paste the URL in **Custom SMART patient FHIR Base URL** and select **Connect custom SMART patient**. If starting with SMART, select the Epic connection instead.
-4. Authorize the second source. Confirm linkage only after independently establishing that both records represent the same fictional person. The app requires matching normalized names and full dates of birth and explicit confirmation; mismatches are blocked.
-5. A successful combined import displays both source labels and returned prescription counts. In My Medications, review the individual source prescriptions, potential overlaps and differences between EHR statuses and patient-reported use. Earlier imports are temporary snapshots, not simultaneous live EHR connections.
+8. Configure calendar reminders for eligible medications and supplements according to confirmed instructions. Open **Today's Schedule** to explore daily and weekly calendar views. Record fictional taken or missed doses and review recorded activity in **Medication History**.
 
-### Explore the application's medication management and sharing features
+9. Open **Alert Center** to enable medication reminders, configure notification preferences and select **Test notification**. Select **Save demo schedule** if you want to retain eligible medication information, discrepancy reports and history in the same browser.
 
-After completing any supported launch option, reviewers can explore the following workflows using synthetic patient data. Not every synthetic record will contain all categories of information or potential medication discrepancies.
+10. Open **My Health Information – SMART Health Link**. Select the health information you would like to share and choose the desired measurement history: last five, last ten or all available measurements. Select **Refresh preview** to review the selected information. Measurement limits apply per measurement or laboratory test type and do not limit other selected clinical categories.
 
-| Feature | Instructions | Expected result |
-| --- | --- | --- |
-| Review imported medications | Open **My Medications** and expand an active or past prescription. | View the source EHR, original prescription information, recorded status and instructions where available. |
-| Confirm current medication use | Review whether the fictional patient takes each prescription, selecting Yes/Taking, No/Not taking or Unsure as applicable. | The patient's reported use is distinguished from the original EHR prescription status. |
-| Review and report discrepancies | Review flagged potential reconciliation concerns, or select **Report a discrepancy** under an appropriate prescription. Choose the applicable issue, enter fictional notes if desired, and select **Save local discrepancy**. | The concern is documented locally and can be summarized in the selected shared health information. The original EHR order remains unchanged. |
-| Prepare provider communication | Select **Contact my healthcare provider (demo)** and review the intended recipient and draft. | A local draft is available for review. **No message is sent.** The patient must contact the provider independently using a verified recipient and approved communication channel. |
-| Add medications and supplements | Select **+ Add Medication** and enter a fictional prescription, over-the-counter medication or supplement. | The entry appears as patient-reported information, distinguished from imported EHR prescriptions. |
-| Schedule medication reminders | For an eligible prescription or self-reported medication, confirm the current fictional instructions and configure a supported frequency and time. | Confirmed reminders appear on the medication calendar. Unresolved or ineligible records remain unscheduled. |
-| View the medication calendar | Open **Today's Schedule** and switch between **Daily** and **Weekly** views. | Scheduled reminders and recorded medication activity appear in the calendar. |
-| Record medication activity | For an eligible fictional occurrence, select **Record dose taken**, enter the actual administration time and save. Alternatively, use **Record missed dose** for an eligible dose not taken. | The calendar and medication history record the reported activity. Recording a missed dose does not change future reminders. |
-| Configure medication alerts | Open **Alert Center**, use **Enable medication reminders**, and select **Test notification**. Grant browser notification permission if prompted. | Supported notification channels can be tested. Reminders depend on the signed-in page remaining active. |
-| Save the demo medication setup | Select **Save demo schedule**, or enable the optional fictional schedule-saving setting in My Medications. | Eligible unchanged schedules, patient-reported entries, discrepancy information and dose history can be restored in the same browser after reconnecting the same synthetic patient and sources. Changes to source prescriptions may require review. |
-| Review selected health information | Open **My Health Information – SMART Health Link**, choose clinical categories and a measurement history limit, and refresh the preview. | Selected records and available measurement history appear, including medication reconciliation concerns when selected. |
-| Share selected health information | Select **Go to SMART Health Link QR**, then **Create health summary QR (demo)**. Confirm sharing of the selected synthetic information and identity. Scan the QR or open its displayed viewer link. | The recipient can view the selected health information without requiring the patient to transcribe available records manually. |
-| Reset the demonstration | Select **Reset demo** when finished, if desired. | The fictional patient's saved local setup and history are cleared without changing original EHR records. |
+11. Select **Go to SMART Health Link QR**, then **Create health summary QR (demo)**. Confirm the selected synthetic information and scan the generated QR code or copy and paste the generated viewer link into a web browser to review the recipient's health summary.
 
-All local reminder and dose-recording actions are for demonstration only and do not constitute dosing advice or clinical confirmation. The medication reconciliation and sharing workflows support, but do not replace, clinician review.
+12. Select **Sign out** when finished.
+
+Patient records, returned prescription counts and available clinical information may vary depending on the selected synthetic patient and sandbox. A calendar with no reminders initially is expected until eligible medication instructions are reviewed and confirmed.
 
 ### Troubleshooting and reset
 
-- If sign-in or import fails, follow the message shown and reconnect the source. A failed medication import does not count as a successful connection.
-- If an import succeeds with limitations, open My Connected Health Records to see which searches returned warnings or could not be completed.
-- Sign out before starting a different patient. **Reset demo** clears the fictional patient's saved local setup and history, not the original FHIR records.
-- The [health check](https://adhanson22.github.io/prescription-tracker/health.html) checks static hosting only; it does not establish that authorization or FHIR retrieval succeeded.
+- If sign-in or import fails, follow the displayed message and reconnect the applicable source.
+- If an import succeeds with limitations, open **My Connected Health Records** to review which information may be incomplete or unavailable.
+- Earlier imported health records are temporary snapshots, not simultaneous live EHR connections.
+- Medication reminders require the signed-in application page to remain active and depend on browser notification permissions.
+- Reconnect the same fictional patient and corresponding health record sources in the same browser to restore eligible saved medication information.
+- Select **Reset demo** to clear saved local demonstration information without modifying the original EHR records.
+- The [health check](https://adhanson22.github.io/prescription-tracker/health.html) confirms static website availability but does not establish successful authorization or FHIR retrieval.
+
+All demonstrations must use synthetic patient data only.
 
 ## Requirement 1: Working app and clear purpose
 

@@ -178,89 +178,112 @@ flowchart TD
 
 ## Requirement 3: SMART workflow and settings
 
-The application uses the SMART on FHIR JavaScript client library, **fhirclient.js version 3.0.1**, loaded from jsDelivr. It is a public browser client and uses OAuth 2.0 authorization-code flow with PKCE (Proof Key for Code Exchange).
+My Medication Manager uses the SMART on FHIR JavaScript client library, `fhirclient` version 3.0.1, loaded from jsDelivr. The application operates as a public browser-based client and uses the OAuth 2.0 authorization-code flow with PKCE (Proof Key for Code Exchange).
 
-### Actual configuration
+### SMART configuration
 
-| Component                    | SMART Health IT                                                                                                                                         | Epic MyChart sandbox                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Launch type                  | Patient standalone; simulator launch type 3                                                                                                             | Patient standalone                                           |
-| FHIR server base URL (`iss`) | `https://launch.smarthealthit.org/v/r4/sim/{encoded launchOptions}/fhir` (generated automatically; an approved custom simulator issuer can be supplied) | `https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/` |
-| Public client ID             | `my_web_app`                                                                                                                                            | `8338aa4f-148d-47fe-a437-be084f7880b0`                       |
-| Redirect URI                 | `https://adhanson22.github.io/prescription-tracker/index.html`                                                                                          | Same                                                         |
-| PKCE                         | `pkceMode: "required"`                                                                                                                                  | Same                                                         |
-| Authorization entry point    | `launch.html`                                                                                                                                           | `launch.html?source=epic`                                    |
+| Component | SMART Health IT sandbox | Epic MyChart sandbox |
+| --- | --- | --- |
+| Launch type | Patient standalone launch (simulator launch type 3) | Patient standalone launch |
+| FHIR server base URL (`iss`) | `https://launch.smarthealthit.org/v/r4/sim/{encoded launchOptions}/fhir` | `https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/` |
+| Public client ID | `my_web_app` | `8338aa4f-148d-47fe-a437-be084f7880b0` |
+| Redirect URI | `https://adhanson22.github.io/prescription-tracker/index.html` | Same |
+| PKCE | `pkceMode: "required"` | Same |
+| Authorization entry point | `launch.html` | `launch.html?source=epic` |
 
-The default SMART simulator issuer uses a Base64url-encoded launch configuration defined in `launch.html`. The public FHIR base URL generated for the default patient standalone launch is:
+The default SMART Health IT FHIR server base URL is generated in `launch.html` using a Base64url-encoded simulator launch configuration:
 
 ```
 https://launch.smarthealthit.org/v/r4/sim/WzMsIiIsIiIsIkFVVE8iLDAsMCwwLCIiLCIiLCIiLCIiLCIiLCIiLCIiLDAsMSwiIl0/fhir
 ```
 
+The application also supports a custom SMART Health IT R4 simulator FHIR base URL generated through the SMART Health IT Launcher.
+
 ### Requested scopes
 
-| Scope                             | Purpose                                                          |
-| --------------------------------- | ---------------------------------------------------------------- |
-| `launch/patient`                  | Requests a patient context during standalone launch.             |
-| `openid`                          | Requests OpenID Connect identity information.                    |
-| `fhirUser`                        | Requests a FHIR reference identifying the authenticated user.    |
-| `patient/Patient.read`            | Read the authorized patient's demographic resource.              |
-| `patient/AllergyIntolerance.read` | Read allergy and intolerance records.                            |
-| `patient/Condition.read`          | Read health conditions.                                          |
-| `patient/MedicationRequest.read`  | Read prescription orders for medication management.              |
-| `patient/Immunization.read`       | Read vaccination records.                                        |
-| `patient/Observation.read`        | Read observations, including vital signs and laboratory results. |
+| Scope | Purpose |
+| --- | --- |
+| `launch/patient` | Requests patient context during standalone launch. |
+| `openid` | Requests OpenID Connect authentication and identity information. |
+| `fhirUser` | Requests a FHIR reference identifying the authenticated user. |
+| `patient/Patient.read` | Permits reading the authorized patient's demographic information. |
+| `patient/AllergyIntolerance.read` | Permits reading allergy and intolerance records. |
+| `patient/Condition.read` | Permits reading health conditions and problems. |
+| `patient/MedicationRequest.read` | Permits reading prescription records for medication management and reconciliation support. |
+| `patient/Immunization.read` | Permits reading vaccination records. |
+| `patient/Observation.read` | Permits reading observations, including body measurements, vital signs and laboratory results. |
 
-The SMART Health IT branch requests all nine scopes above. The Epic branch explicitly requests `launch/patient openid fhirUser` in `launch.html`; access to Epic clinical APIs depends on the app's registered API permissions, patient authorization and the sandbox's supported endpoints. The application does not assume that all requested or configured permissions have been granted. When clinical searches are denied or unsupported, their limitations are shown rather than presenting them as negative clinical findings.
+The SMART Health IT authorization configuration requests all nine scopes listed above.
 
-### How authorization works, from launch to retrieval
+The Epic authorization configuration explicitly requests `launch/patient openid fhirUser`. Access to Epic clinical resources depends on the application's registered API permissions, patient authorization and supported sandbox endpoints.
 
-1. **Start from the app:** The welcome page leads to a sandbox choice. This is not independent application-account authentication. `launch.html` begins standalone authorization, without an EHR-provided launch token. Patient context is obtained at sign-in.
-2. **Discover authorization endpoints:** The app supplies the FHIR server base URL (`iss`). The SMART client uses server discovery, including `{iss}/.well-known/smart-configuration`, to find its authorization and token endpoints.
-3. **Start authorization:** `FHIR.oauth2.authorize()` receives the public client ID, scopes, redirect URI, issuer, and required PKCE option. The library prepares a state value and PKCE verifier/challenge and redirects the browser to the sandbox's authorization endpoint.
-4. **Authenticate and authorize:** The user signs in at the sandbox and approves access. The authorization server redirects the browser to the registered `index.html` URL with an authorization code and state. The redirect URI must match the registered configuration so the code is returned to the intended application.
-5. **Complete the exchange:** `FHIR.oauth2.ready()` in `initializeConnection()` handles the return, validates the saved authorization state, and exchanges the authorization code and PKCE verifier at the token endpoint. The returned access token and selected patient context allow the SDK to create an authorized FHIR client.
-6. **Retrieve records:** `client.patient.read()` and `client.request()` use the client to make authorized FHIR requests. The SDK sends the access token as a Bearer credential. The displayed data is returned for the patient in the authorized context.
+Requested permissions do not necessarily equal granted permissions. The application identifies retrieval failures, restricted access and unavailable information rather than interpreting missing records as negative clinical findings.
 
-The client ID identifies the application and may be public. It is **not** a client secret or access token. A client secret authenticates a confidential client; it is not appropriate to embed one in static browser code. The access token is a temporary credential issued at runtime and must remain private.
+### SMART authorization workflow
 
-Relevant code locations for the recording:
+1. **Standalone launch:** The patient opens My Medication Manager and selects a health record source. The application initiates standalone authorization through `launch.html`, without an EHR-provided launch token. Patient context is established through the authorization process.
+
+2. **Server discovery:** The application supplies the selected FHIR server base URL (`iss`). The SMART client library discovers the server's authorization and token endpoints using SMART configuration discovery, including `{iss}/.well-known/smart-configuration`.
+
+3. **Start authorization:** `FHIR.oauth2.authorize()` receives the public client ID, requested scopes, redirect URI, FHIR server base URL and required PKCE setting. The library prepares the authorization request, including a state value and PKCE challenge, and redirects the browser to the authorization server.
+
+4. **Patient authentication and authorization:** The patient authenticates through the selected sandbox and reviews the requested access permissions. Upon successful authorization, the authorization server redirects the browser to `index.html` with an authorization code and state. The redirect URI must match the applicable registered application configuration.
+
+5. **Complete authorization and token exchange:** `FHIR.oauth2.ready()`, called within `initializeConnection()`, handles the authorization return and completes the authorization-code exchange using the PKCE verifier. The access token and authorized patient context allow the library to establish an authorized FHIR client.
+
+6. **Retrieve FHIR resources:** The application uses `client.patient.read()` and `client.request()` to retrieve patient-specific FHIR resources. The library attaches the access token as a Bearer credential to authorized requests. The application uses the returned resources to populate medication management, reconciliation support and selected health information views.
+
+Each additional health record source requires a separate authorization process. Authorization to one healthcare organization's records does not automatically provide access to another organization's records.
+
+### Client ID, client secret and access token
+
+The public client ID identifies the application to the authorization server. It is not a password, client secret or access token.
+
+As a public browser-based application, My Medication Manager does not embed a confidential client secret in its source code. PKCE helps protect the authorization-code exchange.
+
+The access token is a runtime credential that permits access to authorized FHIR resources. Access tokens, authorization codes, passwords and PKCE verifiers are not published in the repository or application documentation.
+
+### Relevant source code
 
 | Component | Source code |
 | --- | --- |
-| Welcome and connection options | [index.html, lines 433–455](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L433-L455) |
-| SMART library | [launch.html, line 7](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/launch.html#L7) |
-| Patient standalone configuration and issuer | [launch.html, lines 21–39](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/launch.html#L21-L39) |
-| Authorization function, client ID, scopes, redirect URI, issuer and PKCE | [launch.html, lines 43–53](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/launch.html#L43-L53) |
-| Authorization return and token exchange | [index.html, lines 772–784](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L772-L784), especially line 779: `FHIR.oauth2.ready()` |
-| Patient context and clinical resource retrieval | [index.html, lines 833–845](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L833-L845), particularly lines 834 and 839–840 |
-| Authorized patient-specific FHIR request | [index.html, lines 914–928](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L914-L928), especially line 918 |
+| Welcome screen and health record connection options | [`index.html`](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html) |
+| SMART client library, standalone launch configuration, issuer, client IDs, scopes, redirect URI and PKCE | [`launch.html`](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/launch.html) |
+| Starting authorization | `FHIR.oauth2.authorize()` in `launch.html` |
+| Completing authorization and obtaining the authorized SMART client | `FHIR.oauth2.ready()` within `initializeConnection()` in `index.html` |
+| Authorized patient context and resource retrieval | `loadSummary()` in `index.html` |
+| Patient-specific FHIR requests and response processing | `search()` and `client.request()` in `index.html` |
 
-The SDK performs discovery, PKCE generation, the authorization-code exchange, and attachment of the access token. These are not separate hand-written network requests in the application. During the demonstration, explain the protocol steps using the actual SDK calls without displaying real runtime credentials.
+The SMART client library handles authorization endpoint discovery, PKCE generation, the authorization-code exchange and access-token attachment. The application uses the resulting authorized client rather than implementing these protocol steps as separate network requests.
 
 ### SMART authorization sequence
 
 ```mermaid
 sequenceDiagram
     participant P as Patient
-    participant A as Medication Manager
-    participant S as SMART authorization server
-    participant F as FHIR server
-    P->>A: Select sandbox
+    participant A as My Medication Manager
+    participant S as SMART Authorization Server
+    participant F as FHIR Server
+
+    P->>A: Select health record source
     A->>F: Discover SMART configuration
     F-->>A: Authorization and token endpoints
-    A->>S: Authorize with PKCE challenge
-    P->>S: Sign in and approve access
-    S-->>A: Browser redirect with code and state
-    A->>S: Exchange code and PKCE verifier
+    A->>S: Authorization request with PKCE challenge
+    P->>S: Authenticate and authorize access
+    S-->>A: Browser redirect with authorization code and state
+    A->>S: Exchange authorization code and PKCE verifier
     S-->>A: Access token and patient context
-    A->>F: Patient-specific GET with Bearer token
-    F-->>A: Authorized FHIR resources
-    A-->>P: Display patient information
+    A->>F: Authorized patient-specific FHIR GET requests
+    F-->>A: Return authorized FHIR resources
+    A-->>P: Display patient health information
 ```
 
-*Figure 2. SMART standalone authorization and authorized patient FHIR retrieval. The SMART SDK handles protocol steps.*
+*Figure 2. SMART standalone authorization, authorization-code exchange and authorized patient-specific FHIR resource retrieval.*
 
+### Technical references
+
+- [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html)
+- [SMART on FHIR JavaScript Client Library](https://docs.smarthealthit.org/client-js/)
 ## Requirement 4: Accurate and understandable information
 
 The application distinguishes between the EHR's original prescription status, what the patient reports taking, and whether a reminder has been enabled. An active prescription in the EHR does not necessarily establish that the patient is taking it. Original medication product descriptions, instructions and source information remain visible.

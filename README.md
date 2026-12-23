@@ -342,73 +342,168 @@ The application communicates the following data limitations:
 - External SMART Health Link viewers may control how shared information is organized and displayed.
 
 My Medication Manager is designed to support informed patient participation, medication reconciliation and communication with healthcare professionals while preserving the distinction between recorded clinical information, patient-reported information and application-generated indicators.
+
 ## Requirement 5: Responsible development
 
 ### Synthetic data and secret protection
 
-This prototype is designed only for synthetic records in the SMART Health IT and Epic sandboxes. No real patient information should be entered, imported or shared. The application uses static HTML, CSS and JavaScript hosted on GitHub Pages. It has no private application database or server-side authentication of its own.
+My Medication Manager is a functional prototype designed exclusively for synthetic patient data in the SMART Health IT and Epic MyChart sandboxes. The current implementation is not intended for use with real patient information.
 
-The public client IDs and public redirect configuration are intentionally visible. No client secret, password, authorization code or access token is hard-coded in the current application. SMART authorization credentials are obtained at runtime and handled by the SDK in browser session storage. Sign out clears local session storage and stops reminders. Signing out is not a guarantee that the remote sandbox session has been revoked.
+The application uses HTML, CSS and JavaScript hosted on GitHub Pages and implements SMART on FHIR authorization using the OAuth 2.0 authorization-code flow with PKCE.
 
-When linking sources, only synthetic record snapshots and source metadata—not OAuth tokens—are transferred between sandbox authorizations. Optional same-browser saving uses localStorage for fictional medication schedules, notes, reported medications, dose history and preferences. It does not save login tokens. Reconnecting the same patient/source set restores eligible unchanged entries; changed or unmatched prescription records require review. Reminders must be re-enabled after a new visit. Reset demo clears the saved local setup without changing the original EHR record.
+Public client IDs, FHIR server URLs and redirect URI configurations are intentionally visible. No client secret, password, authorization code or access token is hard-coded in the application.
 
-Browser storage is not protected production clinical storage. It is not appropriate for real patient data or a shared device. In the recording and submitted materials, authorization codes, access tokens, passwords, secrets and other temporary credentials must not be shown.
+Authorization credentials are obtained at runtime and managed by the SMART client library using browser session storage. Signing out clears the application's session storage and stops active reminders but does not necessarily revoke the remote authorization session.
+
+Sensitive credentials are excluded from application documentation and should not be displayed in demonstration recordings or submitted materials.
+
+### Data storage and sharing
+
+When healthcare record sources are linked, synthetic record snapshots and source metadata are retained temporarily in browser session storage without transferring OAuth tokens between sources.
+
+Optional same-browser saving retains fictional medication schedules, patient-reported medications, discrepancy notes, dose history and preferences using localStorage. Authentication credentials are not included in the saved medication setup. The **Reset demo** function clears applicable saved demonstration information without modifying original EHR records.
+
+Selected health summaries are encrypted in the browser before being uploaded to a public SMART Health Link demonstration service. Patients select and confirm the information they wish to share. Anyone possessing the functional link or QR code may be able to access the shared summary.
+
+The current browser storage and demonstration sharing services are intended exclusively for synthetic data.
 
 ### Current limitations
 
-- FHIR retrieval is read-only; the app does not create, modify or reconcile EHR prescriptions.
-- Discrepancy reporting and provider-contact drafts are local demonstrations and are **not sent** to a physician or pharmacy.
-- Source linking is supported for two synthetic sandboxes, using matching name/date of birth plus patient confirmation; it is not production patient identity resolution. Earlier imports expire after up to one hour, and the app maintains only the current authorized connection.
-- Potential duplicate/ingredient matching is a limited screening heuristic, not a validated medication equivalence, interaction, dosing or clinical decision support system.
-- Incomplete, unsupported or contradictory prescription instructions cannot safely drive automatic reminders; user-confirmed local instructions do not alter the source order.
-- Reminders depend on the signed-in page remaining active, browser/device settings and permission. There is no reliable closed-app or background push service. Local dose history is patient-reported, not proof of administration or adherence.
-- The sandbox may return incomplete or unavailable information, and Epic currently requests vital signs and laboratory observations rather than all observation categories.
-- The selected summary is based on the IPS structure, not a claim of formally validated International Patient Summary profile conformance. It is not a complete clinical record.
+- **EHR integration:** FHIR access is read-only. The application does not create, modify or discontinue prescriptions in connected EHR systems.
+- **Medication reconciliation:** Potential discrepancies and ingredient overlaps are identified for professional review. The application is not a clinically validated medication reconciliation, drug interaction, dosing or clinical decision support system.
+- **Provider communication:** Discrepancy reports and provider-contact drafts are maintained locally and are not transmitted directly to healthcare professionals.
+- **Patient identity and source linking:** Connecting two synthetic healthcare record sources relies on matching patient demographics and patient confirmation. Earlier imports are temporary snapshots rather than simultaneous live EHR connections.
+- **Medication reminders:** Notifications depend on an active signed-in application page, supported browser settings and permissions. Reliable closed-app and background notifications are not currently supported.
+- **Medication history:** Recorded administration times and dose history are patient-reported and are not independently verified.
+- **Data availability:** Retrieved information depends on granted permissions, sandbox capabilities and supported FHIR endpoints.
+- **Health information sharing:** The selected health summary uses an IPS-based structure but has not been formally validated for full IPS profile conformance. The current demonstration does not provide independent recipient authentication or application-managed link revocation.
 
-Future production improvements would require secure application authentication, protected storage, stronger identity matching, appropriate privacy and security controls, clinical safety validation, authorized provider communication, secure link access, reliable background notifications, and interoperability testing. None of these planned production features should be mistaken for currently deployed functionality.
+### Future production considerations
+
+Before deployment for real patient use, additional development and validation would be required, including secure application authentication, protected data storage, robust patient identity matching, privacy and consent controls, clinical safety validation, authorized provider communication, enhanced health information sharing controls, reliable background notifications and expanded interoperability testing.
+
+These represent future production requirements rather than currently implemented functionality.
 
 ## Requirement 6: Kill the Clipboard — SMART Health Link
 
-### What problem the feature addresses
+### Purpose
 
-Patients may be asked to fill out the same medication lists, allergies, conditions and other clinical information when visiting different healthcare organizations. Manual transcription and reliance on memory may omit details or obscure discrepancies between EHR records and actual medication use.
+Patients receiving care across multiple healthcare organizations are frequently asked to reconstruct their medication lists, allergies, medical conditions and other health information. Repeated information collection and manual transcription can contribute to omissions, inconsistencies and incomplete representations of a patient's health history.
 
-The **Kill the Clipboard** feature replaces repeated transcription of available information with a patient-directed digital sharing workflow. A recipient can review source-labelled prescriptions, patient-reported medications and potential reconciliation concerns together rather than relying on a list from one healthcare organization. This gives the clinician a starting point for verification.
+The **Kill the Clipboard** feature in My Medication Manager addresses this challenge by enabling patients to consolidate available health information from connected healthcare records and patient-reported entries, review the information, and selectively share a digital health summary through a SMART Health Link QR code.
+
+Beyond reducing administrative burden and repeated information collection, the feature supports medication reconciliation and patient safety by bringing potential medication discrepancies to the attention of healthcare professionals. It enables the recipient to review original prescriptions, patient-reported medication use, medications obtained outside connected healthcare organizations and potential reconciliation concerns together.
+
+This provides a more informed starting point for clinical verification and medication reconciliation while supporting patient participation in managing and sharing their health information.
+
+### Information available for sharing
+
+Patients can select the following health information:
+
+- Imported prescriptions from connected healthcare records.
+- Patient-reported prescription medications, over-the-counter medications, vitamins and supplements.
+- Patient-reported medication use and reported initiation or discontinuation dates, when available.
+- Potential medication discrepancies, overlapping active ingredients and medication review suggestions.
+- Allergies and intolerances.
+- Health conditions and problems.
+- Vaccination records.
+- Body measurements, including height, weight and BMI.
+- Vital signs.
+- Laboratory results.
+- Other available clinical observations.
+
+Patients can select the five most recent measurements, ten most recent measurements or all available measurements per individual measurement or test type. This limit does not restrict selected prescriptions, patient-reported medications, allergies, conditions or vaccination records.
+
+Available clinical dates, measurement values, units, originating healthcare record sources and relevant retrieval limitations are retained.
+
+Patient identity and selected health information are included in the shared summary. Individual local dose history and private discrepancy notes are excluded, although summarized medication reconciliation concerns may be included.
 
 ### How the feature works
 
-1. In **My Health Information – SMART Health Link**, the patient selects imported prescriptions, patient-reported medications and supplements, allergies, conditions, vaccinations and/or measurements. Selected information may include records from both linked synthetic sources.
-2. The patient reviews the preview, chooses the measurement history limit and decides whether to include medication reconciliation concerns and medication review suggestions. The last five or ten setting applies separately to each measurement/test type; other selected categories are not limited.
-3. The patient explicitly confirms sharing. Patient identity and selected categories are included, not the entire patient record. Individual local dose history and private discrepancy notes are excluded; summarized reconciliation concerns may be included.
-4. [`ipsBundle(data)` (index.html, line 4019 onward)](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L4019-L4038) assembles an IPS-inspired FHIR R4 document Bundle with a Composition referencing the Patient and selected FHIR resources. Imported orders remain MedicationRequest resources; self-reported entries are represented by MedicationStatement resources, including reported start or stop dates when available. Preliminary DetectedIssue resources and narratives represent selected reconciliation concerns. When imported prescriptions and reconciliation concerns are included, active prescriptions written at least one year ago whose current use is not reviewed or is unsure are also identified in the recipient's QR summary as **Medication review suggested**. Age-only suggestions use an amber narrative, not DetectedIssue resources or a determination of expiry; if an existing concern already applies, the age-review explanation is included with it rather than duplicating the entry. Original EHR status and reminder eligibility remain unchanged. Provenance and retrieval notes preserve source traceability and limitations.
-5. [`createHealthLink()` (index.html, lines 3957–4003)](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L3957-L4003) generates a random 256-bit encryption key and uses **jose 4.15.5** to encrypt the document as JWE (`alg: dir`, `enc: A256GCM`). The encrypted file is hosted through the public [SMART Health Link demo API](https://api.vaxx.link). The runtime management token is used for upload and is not included in the shared document or link.
-6. The app constructs a SMART Health Link containing the retrieval URL and decryption key, supplies a link for the [SMART Health Link viewer](https://viewer.tcpdev.org/), and renders a QR code using **qrcodejs 1.0.0** ([`drawQr()`, lines 4006–4016](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L4006-L4016)).
-7. The recipient scans the QR code or opens the link to review the selected records, source details and reconciliation concerns. The receiving viewer provides structured and narrative displays. Generate a new QR after changes to the selections or summary.
+1. **Retrieve and consolidate:** The application retrieves authorized FHIR resources from connected healthcare record sources and incorporates patient-reported medication information.
 
-### Medication reconciliation and sharing workflow
+2. **Review medications:** The patient reviews imported prescriptions, indicates current medication use, identifies potential discrepancies and adds medications or supplements missing from connected health records.
+
+3. **Select health information:** In **My Health Information – SMART Health Link**, the patient selects the health information categories and measurement history to share and reviews the resulting preview.
+
+4. **Confirm sharing:** The patient confirms the selected information before generating the health summary.
+
+5. **Assemble the FHIR document:** The `ipsBundle()` function assembles an IPS-inspired FHIR R4 document Bundle containing a Composition, Patient resource and selected clinical resources. Imported prescriptions remain MedicationRequest resources, while patient-reported medications are represented as MedicationStatement resources. Applicable reconciliation concerns are represented through structured information and explanatory narratives.
+
+6. **Encrypt and generate the SMART Health Link:** The `createHealthLink()` function generates a random 256-bit encryption key and uses the `jose` JavaScript library to encrypt the FHIR document before uploading it to the public SMART Health Link demonstration service. The application creates a SMART Health Link containing the retrieval URL and decryption key.
+
+7. **Generate and share the QR code:** The `drawQr()` function uses the `qrcodejs` library to generate a scannable QR code that can be shared with healthcare professionals.
+
+8. **Recipient reviews the information:** The recipient scans the QR code or opens the generated link using the SMART Health Link viewer. The recipient can review structured clinical information, explanatory narratives, originating healthcare record sources and selected medication reconciliation concerns.
+
+A new QR code must be generated when the patient wishes to share updated information or different selections.
+
+The implementation is located in [`index.html`](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html).
+
+### Kill the Clipboard workflow
 
 ```mermaid
 flowchart TD
-    A["Import prescriptions and<br/>patient-reported medications"] --> B["Compare records and flag<br/>potential discrepancies"]
-    B --> C["Select records and<br/>reconciliation concerns"]
-    C --> D["Assemble selected FHIR R4<br/>document Bundle"]
-    D --> E["Encrypt summary and create<br/>SMART Health Link QR"]
-    E --> F["Clinician reviews, verifies and<br/>reconciles as appropriate"]
+    A["Connected healthcare records"] --> C["Patient medication review and reconciliation support"]
+    B["Patient-reported medications and supplements"] --> C
+    C --> D["Select health information and measurement history"]
+    D --> E["Review preview and confirm sharing"]
+    E --> F["Assemble and encrypt FHIR document"]
+    F --> G["Generate SMART Health Link QR code"]
+    G --> H["Healthcare professional reviews selected information and reconciliation concerns"]
+    H --> I["Clinical verification and reconciliation as appropriate"]
 ```
 
-*Figure 3. Kill the Clipboard workflow. Patient-reported information and selected source records support, but do not replace, clinical medication reconciliation.*
+*Figure 3. Patient-directed health information sharing and medication reconciliation workflow.*
 
-### How this supports medication reconciliation
+### How the feature supports medication reconciliation
 
-For example, a fictional patient receiving care from two healthcare organizations may have an older prescription still listed as active in one EHR and a potentially overlapping prescription in another. The patient can compare both source records, report which prescription they take or are unsure about, record a potential discrepancy, and include the concern in the shared summary. If the products contain matching active ingredients but differ in strength or formulation, the app identifies a possible overlap rather than assuming they are interchangeable.
+For example, a patient receiving care from two healthcare organizations may have an older prescription listed as active in one EHR and a potentially overlapping prescription in another. The patient may also take a prescription obtained from an external healthcare provider that does not appear in either connected record.
 
-The clinician can review the source records, reported use, outside prescriptions and supplements together, ask follow-up questions, and verify the medication list. The QR does not change either original prescription.
+My Medication Manager allows the patient to compare the original prescriptions, indicate which medications they are taking, document potential discrepancies and add medications that are missing from the connected records.
 
-### Benefits and current limitations
+When medications contain overlapping active ingredients but differ in strength or formulation, the application identifies a potential reconciliation concern rather than assuming that the products are interchangeable.
 
-This workflow is intended to reduce repeated data collection and transcription, improve visibility of potential medication discrepancies, and give healthcare professionals a more useful starting point for reconciliation. It does not eliminate the need for patient confirmation, clinician review, or collecting missing information. The application does not automatically import the summary into a recipient's EHR, send a message to the clinician, or complete clinical reconciliation. These benefits are the intended value of the prototype, not measured clinical outcomes.
+Older active prescriptions with unconfirmed current use may also be identified as medication review suggestions. These suggestions do not establish that a prescription has expired or should be discontinued.
 
-The QR link carries the ability to decrypt the selected information, and anyone with the link may be able to read it. The demo service is used only with fictional information. A real-world implementation would require secure hosting, appropriate recipient-access restrictions, link expiration/revocation, and validated privacy and security controls. This is an IPS-inspired selected summary, not a claim of formally validated IPS conformance.
+Beyond reducing repeated information collection, the Kill the Clipboard feature brings potential medication reconciliation concerns to the attention of the receiving healthcare professional. By including explanatory indicators alongside original prescription records and patient-reported medication use, the shared summary helps clinicians identify medications that may require further review, clarification or reconciliation.
+
+The patient can share this information through a single SMART Health Link QR code. The receiving healthcare professional can review the original prescription information, patient-reported use, additional medications and potential reconciliation concerns together.
+
+This provides a more informed starting point for clinical verification than a traditional medication list alone, supports patient safety and preserves the original EHR records.
+
+### How the feature reduces repeated information collection
+
+Rather than relying entirely on patients to recall and manually transcribe their health information at each healthcare encounter, the application enables patients to retrieve, review and selectively share information that is already available electronically.
+
+The intended benefits include:
+
+- Reducing repetitive completion of medication and health history forms.
+- Reducing reliance on patient memory and manual transcription.
+- Improving visibility of medications prescribed across different healthcare organizations.
+- Including medications and supplements that may not appear in connected EHR records.
+- Bringing potential medication discrepancies and prescriptions requiring reconciliation review to the attention of healthcare professionals at the point of information sharing.
+- Supporting medication reconciliation by communicating patient-reported use alongside original prescription information.
+- Supporting patient safety by improving the visibility of potentially incomplete or inconsistent medication information.
+- Providing healthcare professionals with a more organized and accessible starting point for clinical review.
+- Supporting patient participation and control over the information they share.
+
+These are intended benefits of the prototype rather than measured clinical outcomes.
+
+### Current functionality and future improvements
+
+| Currently implemented | Potential future improvements |
+| --- | --- |
+| Retrieval and consolidation of selected records from two synthetic healthcare sources. | Expanded connectivity to additional healthcare organizations and EHR platforms. |
+| Patient-reported medications and medication reconciliation concerns. | More advanced and clinically validated medication reconciliation workflows. |
+| Presentation of potential medication discrepancies and review suggestions within the shared health summary. | Authorized provider communication and integration of reconciliation concerns into clinical workflows. |
+| Patient-directed information selection and measurement history filtering. | Enhanced consent management and sharing preferences. |
+| Encrypted SMART Health Link and scannable QR code generation. | Production-grade sharing infrastructure with recipient access controls, expiration and revocation. |
+| Recipient access to structured and narrative health information through a SMART Health Link viewer. | Authorized integration with receiving healthcare systems and clinical workflows. |
+
+The current application does not automatically import information into a recipient's EHR, transmit discrepancy reports or alerts directly to healthcare professionals, or independently complete clinical medication reconciliation.
+
+The shared summary follows an IPS-inspired structure and has not been formally validated for full International Patient Summary profile conformance. Current privacy and security limitations are described in Requirement 5.
 
 ## Project files and references
 

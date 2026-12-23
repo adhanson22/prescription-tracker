@@ -507,22 +507,26 @@ The shared summary follows an IPS-inspired structure and has not been formally v
 
 ## Project files and references
 
-| File          | Purpose                                                                                                                                                              |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.html`  | Patient-facing interface, SMART return processing, FHIR data retrieval, medication review and scheduling, local saving, selected health information and QR creation. |
-| `launch.html` | SMART and Epic standalone authorization configuration.                                                                                                               |
-| `health.html` | Static hosting smoke check.                                                                                                                                          |
-| `.nojekyll`   | Serves static files directly through GitHub Pages.                                                                                                                   |
-| `README.md`   | Launch instructions and project explanations.                                                                                                                        |
+| File | Purpose |
+| --- | --- |
+| `index.html` | Patient-facing interface, SMART authorization processing, FHIR data retrieval, medication reconciliation support, medication scheduling, notifications, local data management and SMART Health Link QR code generation. |
+| `launch.html` | SMART Health IT and Epic standalone authorization configuration. |
+| `health.html` | Static website availability check. |
+| `.nojekyll` | Enables static hosting through GitHub Pages. |
+| `README.md` | Launch instructions and project documentation. |
 
-Technical references:
+### Technical references
 
-- [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html)
-- [SMART JavaScript client library](https://docs.smarthealthit.org/client-js/)
-- [FHIR R4 specification](https://hl7.org/fhir/R4/)
-- [International Patient Summary implementation guide](https://hl7.org/fhir/uv/ips/)
-- [SMART Health Links specification](https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html)
+- [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/)
+- [SMART JavaScript Client Library](https://docs.smarthealthit.org/client-js/)
+- [FHIR R4 Specification](https://hl7.org/fhir/R4/)
+- [International Patient Summary](https://hl7.org/fhir/uv/ips/)
+- [SMART Health Links](https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html)
 - [SMART Health IT Launcher](https://launch.smarthealthit.org/)
 - [Epic on FHIR](https://fhir.epic.com/)
+- [jose](https://github.com/panva/jose)
+- [QRCode.js](https://github.com/davidshimjs/qrcodejs)
 
-The starter repository, open-source libraries and AI-assisted development were used during this project. The application remains a sandbox prototype, and its operation, limitations and relevant code are explained in the accompanying demonstration.
+### Acknowledgment
+
+My Medication Manager extends the original [SMART Patient App starter repository](https://github.com/samoanGuy7/Smart-App). Development incorporated open-source libraries and AI-assisted development tools.

@@ -25,9 +25,9 @@ There are two supported sandbox environments and three connection options. The c
 
 ### Option 1 — SMART Health IT sandbox (recommended reviewer launch)
 
-1. Open the application URL in a modern browser with JavaScript enabled.
+1. Open [My Medication Manager — V2](https://adhanson22.github.io/prescription-tracker/) in a modern web browser with JavaScript enabled.
 2. On the welcome screen, select **Sign in**, then **Connect SMART Health IT sandbox**.
-3. On **Patient Login**, select an available synthetic patient and select **Login**. The simulator provides demo sign-in; no personal login credentials are needed. Mr. Bret Abdul Hayes is one previously tested example; reviewers may choose another synthetic patient.
+3. On **Patient Login**, select an available synthetic patient and select **Login**. The simulator provides demo sign-in; no personal login credentials are needed.
 4. Review permissions on **Authorize App Launch**, then select **Approve**.
 5. The browser returns to the application. A successful connection displays the patient's name, the source, an import status and a returned prescription count, and opens **Today's Schedule**. Select **Continue** to open **My Medications** and review the imported prescriptions, potential reconciliation concerns and reminder options.
 6. In **My Medications**, inspect active and past imported prescriptions, when available. Expand a medication to see its recorded information and review options.

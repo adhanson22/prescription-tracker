@@ -1,4 +1,4 @@
-# My Medication Manager — V2
+# My Medication Manager
 
 A patient-facing SMART on FHIR application designed to help individuals organize medications from multiple healthcare organizations, identify potential medication discrepancies, manage personalized medication reminders, and share selected health information with healthcare professionals. Patients can also record medications and supplements that may not appear in their connected health records.
 

@@ -103,9 +103,9 @@ My Medication Manager leverages SMART on FHIR interoperability to bring availabl
 
 ### What was added or improved beyond the starter app
 
-The starter application supported patient standalone SMART authorization, a patient summary and SMART Health Link creation. My Medication Manager — V2 extends that foundation into an interactive, patient-facing medication management, reconciliation and health information sharing application.
+The starter application supported patient standalone SMART authorization, a patient summary and SMART Health Link creation. My Medication Manager extends that foundation into an interactive, patient-facing medication management, reconciliation and health information sharing application.
 
-| Starter application | My Medication Manager — V2 improvements |
+| Starter application | My Medication Manager improvements |
 | --- | --- |
 | Single SMART Health IT sandbox | SMART Health IT and Epic MyChart sandbox authorization, custom SMART patient connections, and source-labelled consolidation of separately authorized synthetic health records. |
 | Basic prescription summary | Expandable active, past and patient-reported medication records, preserving original prescription details and originating EHR information. |
@@ -119,7 +119,7 @@ The starter application supported patient standalone SMART authorization, a pati
 | Basic patient summary | Patient-directed selection of health information, with the last five, ten or all available observations per measurement or laboratory test type. |
 | SMART Health Link/QR | **Kill the Clipboard enhancement:** selective sharing of health information from linked sources, imported prescriptions, patient-reported medications and supplements, reconciliation concerns and medication review suggestions, together with source information and relevant clinical history. |
 
-The key contribution of My Medication Manager — V2 is the integration of **medication reconciliation support, ongoing medication management and patient-directed health information sharing** within a single application designed to support patient safety and engagement.
+The key contribution of My Medication Manager is the integration of **medication reconciliation support, ongoing medication management and patient-directed health information sharing** within a single application designed to support patient safety and engagement.
 
 ## Requirement 2: FHIR data retrieval and use
 

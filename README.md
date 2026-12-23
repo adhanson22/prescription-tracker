@@ -15,7 +15,7 @@ The application is a browser-based prototype hosted on GitHub Pages. It uses FHI
 
 | Item | Configuration |
 | --- | --- |
-| First URL to open | [My Medication Manager — V2](https://adhanson22.github.io/prescription-tracker/) |
+| First URL to open | [My Medication Manager](https://adhanson22.github.io/prescription-tracker/) |
 | Supported sandboxes | SMART Health IT R4 and Epic MyChart FHIR R4 |
 | Launch mode | Patient standalone launch (SMART simulator launch type 3) |
 | Public settings to enter | None for the preconfigured SMART Health IT and Epic connections. A custom SMART patient requires the simulator's FHIR Base URL. Epic requires access to an authorized synthetic test account. Configuration is described in Requirement 3. 
@@ -24,7 +24,7 @@ The application supports SMART Health IT R4 and Epic MyChart FHIR R4, offering b
 
 ### Steps to launch and explore the application
 
-1. Open [My Medication Manager — V2](https://adhanson22.github.io/prescription-tracker/) in a web browser.
+1. Open [My Medication Manager](https://adhanson22.github.io/prescription-tracker/) in a web browser.
 
 2. On the welcome screen, select **Sign in**, then choose one of the following connection options:
 

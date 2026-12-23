@@ -75,7 +75,7 @@ My Medication Manager is a patient-facing application designed for individuals m
 
 Medication reconciliation is a significant challenge when patients receive care across multiple healthcare organizations. Prescription information may be fragmented across different electronic health record (EHR) systems, creating an incomplete or inconsistent representation of a patient's current medication regimen. Prescriptions listed as active may no longer reflect actual medication use, medications prescribed by different providers may contain overlapping active ingredients, and outside prescriptions, over-the-counter medications, vitamins and supplements may not be documented. These discrepancies and omissions can create potential patient safety risks, including unintended duplicate therapy, medication interactions and treatment decisions based on incomplete information.
 
-Patients managing multiple medications may also face complex regimens with different administration times, dosing frequencies, treatment durations and instructions. Managing these varying requirements, remembering when medications were taken and tracking missed doses can create an additional burden for patients and increase the potential for medication administration errors.
+Patients managing multiple medications may also face complex regimens with different administration times, dosing frequencies, treatment duration and instructions. Managing these varying requirements, remembering when medications were taken and tracking missed doses can create an additional burden for patients and increase the potential for medication administration errors.
 
 Patients are also frequently asked to reconstruct their medication lists, allergies, medical conditions and other health information when seeking care from different healthcare professionals. Repeated information collection and manual transcription can contribute to omissions and inconsistencies.
 
@@ -103,63 +103,66 @@ My Medication Manager leverages SMART on FHIR interoperability to bring availabl
 
 ### What was added or improved beyond the starter app
 
-The starter application supported patient standalone SMART authorization, a patient summary, and SMART Health Link creation. V2 extends that foundation into an interactive medication management and reconciliation workflow.
+The starter application supported patient standalone SMART authorization, a patient summary and SMART Health Link creation. My Medication Manager — V2 extends that foundation into an interactive, patient-facing medication management, reconciliation and health information sharing application.
 
 | Starter application | My Medication Manager — V2 improvements |
 | --- | --- |
-| Single SMART Health IT sandbox | SMART Health IT and Epic sandbox authorization; source-labelled consolidation of linked synthetic records. |
-| Basic prescription summary | Expandable active, past and patient-reported medications, with original source prescription information preserved. |
-| EHR-recorded prescription data | Separates EHR status from patient-reported current use and highlights possible discrepancies. |
-| No dedicated reconciliation workflow | Screening for possible matching prescriptions, shared active ingredients, ended documented treatment periods and patient-reported concerns; local discrepancy documentation and a draft to prepare provider contact. |
-| No medication scheduling or dose tracking | Daily and weekly confirmed-reminder calendars, supported timing adjustments, actual administration times and missed-dose history. |
-| No patient-reported medication workflow | Locally entered medications and supplements, reported use dates, and optional saved synthetic medication schedules and history. |
-| Basic patient summary | Patient selection of clinical categories, with last five, ten or all returned observations per measurement/test type. |
-| SMART Health Link/QR | **Kill the Clipboard enhancement:** selective sharing of linked sources, imported prescriptions, patient-reported medications, potential reconciliation concerns, and record-source information. |
+| Single SMART Health IT sandbox | SMART Health IT and Epic MyChart sandbox authorization, custom SMART patient connections, and source-labelled consolidation of separately authorized synthetic health records. |
+| Basic prescription summary | Expandable active, past and patient-reported medication records, preserving original prescription details and originating EHR information. |
+| EHR-recorded prescription data | Distinguishes original EHR prescription status from patient-reported current medication use (Taking, Not taking or Unsure). |
+| No dedicated medication reconciliation workflow | Identifies potential duplicate prescriptions, shared active ingredients, ended treatment periods, older active prescriptions requiring review and patient-reported discrepancies. Supports local discrepancy documentation and provider communication drafts. |
+| No medication scheduling or dose tracking | Personalized medication reminders, daily and weekly calendars, supported scheduling adjustments, actual administration times and missed-dose history. |
+| No dedicated medication notification workflow | Configurable browser notifications, sounds and supported vibration, with notification links opening the medication calendar while the signed-in application page remains active. |
+| No patient-reported medication workflow | Patient-entered prescriptions, over-the-counter medications, vitamins and supplements, including reported start and discontinuation dates. |
+| No persistent medication management setup | Optional same-browser saving and restoration of eligible synthetic medication schedules, patient-reported entries, discrepancy information, preferences and dose history. |
+| No dedicated medication education workflow | Integrated MedlinePlus medication education links. |
+| Basic patient summary | Patient-directed selection of health information, with the last five, ten or all available observations per measurement or laboratory test type. |
+| SMART Health Link/QR | **Kill the Clipboard enhancement:** selective sharing of health information from linked sources, imported prescriptions, patient-reported medications and supplements, reconciliation concerns and medication review suggestions, together with source information and relevant clinical history. |
 
-The key contribution is combining **medication reconciliation support, ongoing medication management and patient-directed sharing** within one workflow.
+The key contribution of My Medication Manager — V2 is the integration of **medication reconciliation support, ongoing medication management and patient-directed health information sharing** within a single application designed to support patient safety and engagement.
 
 ## Requirement 2: FHIR data retrieval and use
 
 The application connects to the **SMART Health IT R4 simulator** and, optionally, the **Epic FHIR R4 sandbox**. It retrieves resources in the context of the patient selected and authorized through the SMART workflow. The application makes read-only FHIR requests; local medication changes are not written back to the EHR.
 
+## Requirement 2: FHIR data retrieval and use
+
+**Supported sandboxes:**
+
+- SMART Health IT R4: `https://launch.smarthealthit.org/v/r4/sim/…/fhir`
+- Epic FHIR R4: `https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4/`
+
+The application retrieves synthetic patient data within the authorized SMART patient context. All FHIR retrieval requests are read-only. Patient-reported medication information, discrepancy reports and reminder settings do not modify the original EHR records.
+
 ### Resources and requests
 
-The following are example relative requests used by the application. `{id}` represents the patient ID returned in the authorized SMART context, not an independently entered patient ID.
+| FHIR R4 resource | Requests (all GET) | Used for |
+| --- | --- | --- |
+| Patient | `Patient/{id}` via `client.patient.read()` | Patient identity and demographics; validation of the authorized patient context. |
+| MedicationRequest | `MedicationRequest?patient={id}` | Imported prescriptions, recorded status, medication names and codes, dosage instructions, treatment dates, reconciliation review and reminder eligibility. |
+| AllergyIntolerance | `AllergyIntolerance?patient={id}` | Allergy and intolerance information. |
+| Condition | `Condition?patient={id}`; Epic adds `&category=problem-list-item` | Health conditions and problem-list information. |
+| Immunization | `Immunization?patient={id}` | Vaccination history. |
+| Observation | `Observation?patient={id}`; Epic uses separate searches with `&category=vital-signs` and `&category=laboratory` | Body measurements, vital signs, laboratory results and other returned observations. |
 
-| FHIR R4 resource   | Example request (GET)                                                                                           | How the application uses the response                                                                                                                     |
-| ------------------ | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Patient            | `Patient/{id}` (via `client.patient.read()`)                                                                    | Patient identity and demographic display; validates the authorized patient context.                                                                       |
-| MedicationRequest  | `MedicationRequest?patient={id}`                                                                                | Original prescriptions, medication names/codes, status, dosage instructions, authored date and recorded treatment dates; review and reminder eligibility. |
-| AllergyIntolerance | `AllergyIntolerance?patient={id}`                                                                               | Allergy and intolerance information in the selected health summary.                                                                                       |
-| Condition          | `Condition?patient={id}`; Epic adds `&category=problem-list-item`                                               | Health conditions and problem-list information.                                                                                                           |
-| Immunization       | `Immunization?patient={id}`                                                                                     | Vaccination history in the health information preview and selected summary.                                                                               |
-| Observation        | `Observation?patient={id}`; Epic uses separate searches with `&category=vital-signs` and `&category=laboratory` | Body measurements, vital signs, laboratory results and other returned observations; grouped measurement history.                                          |
+`{id}` represents the patient identifier obtained at runtime from the authorized SMART patient context. No actual patient identifiers or authorization credentials are included in these examples.
 
-The application does not retrieve a source MedicationStatement list or create FHIR medication orders. It creates MedicationStatement resources locally for patient-reported information when the patient elects to include it in the shared document.
+### How the resources relate
 
-### How the code uses the resources
+Clinical resources reference the associated Patient through `subject` (MedicationRequest, Condition and Observation) or `patient` (AllergyIntolerance and Immunization). The application validates these references against the authorized patient and source server. When records are imported from multiple sources, source-specific identifiers and originating EHR information are retained to prevent records with identical logical IDs from overwriting one another.
 
-All retrieval and processing code is in [`index.html`](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html):
+MedicationRequest resources provide medication names, codes, recorded dosage instructions and status information for medication review and eligible reminder configuration. Observation resources are categorized using LOINC codes and FHIR categories, retaining available measurement dates, units and source information.
 
-- [`initializeConnection()`, lines 772–784](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L772-L784) obtains the authorized SMART client and calls `loadSummary(client)`.
-- [`loadSummary()`, lines 833–845](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L833-L845) reads `client.patient.id` and `client.state.serverUrl`, reads the Patient resource and requests the five types of clinical resources. Epic uses separate vital-sign and laboratory queries.
-- [`search()`, lines 914–928](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L914-L928) calls the SDK's authorized FHIR request function. It requests paginated results without flattening Bundle metadata (`pageLimit: 0, flat: false`), checks search responses and OperationOutcome warnings, and validates the patient reference on the returned records.
+Patient-reported medications are maintained locally and separately from imported prescriptions. When selected for sharing, they are represented as locally generated FHIR MedicationStatement resources in the exported health summary. These resources are not written back to the originating EHR.
 
-The request in `search(client, type, patientId, errors, warnings, category)` is:
+### Code implementation
 
-```
-const response = await client.request(
-  type + "?patient=" + encodeURIComponent(patientId)
-    + (category ? "&category=" + encodeURIComponent(category) : ""),
-  { pageLimit: 0, flat: false }
-);
-```
+FHIR retrieval and processing are implemented in [`index.html`](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html).
 
-Each clinical resource is linked to its patient by a FHIR reference: `MedicationRequest.subject`, `Condition.subject`, and `Observation.subject`, or `AllergyIntolerance.patient` and `Immunization.patient`. The application checks that references match the authorized patient and server. For two-source imports it keeps namespaced local identifiers and original source metadata so resources with identical logical IDs from different servers do not overwrite one another.
-
-The [ingredient matching and cross-source screening code, lines 1063–1126](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L1063-L1126), supports medication reconciliation. MedicationRequest medication concepts and contained Medication resources supply medication codes and labels when available. The app compares available coding, normalized product names and certain explicitly identifiable ingredient combinations. It preserves the original prescription details and flags possible matches rather than automatically combining or discontinuing prescriptions.
-
-Observation categorization uses LOINC codes and recorded FHIR categories. The app displays recorded results with their units, dates and sources and preserves complete Observation resources, including blood pressure panel components, in the selected export.
+- [`initializeConnection()`, lines 772–784](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L772-L784) obtains the authorized SMART client.
+- [`loadSummary()`, lines 833–845](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L833-L845) obtains the authorized patient ID and FHIR server URL, retrieves the Patient resource and requests the associated clinical resources.
+- [`search()`, lines 914–928](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L914-L928) performs authorized FHIR searches, processes paginated responses and validates patient references.
+- [Medication matching and cross-source screening, lines 1063–1126](https://github.com/adhanson22/prescription-tracker/blob/Medication-Tracker-V2/index.html#L1063-L1126) compares available medication codes, normalized names and identifiable ingredient combinations to flag potential discrepancies without modifying the original prescriptions.
 
 ### Application architecture
 

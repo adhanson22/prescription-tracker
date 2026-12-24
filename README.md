@@ -527,6 +527,3 @@ The shared summary follows an IPS-inspired structure and has not been formally v
 - [jose](https://github.com/panva/jose)
 - [QRCode.js](https://github.com/davidshimjs/qrcodejs)
 
-### Acknowledgment
-
-My Medication Manager extends the original [SMART Patient App starter repository](https://github.com/samoanGuy7/Smart-App). Development incorporated open-source libraries and AI-assisted development tools.
